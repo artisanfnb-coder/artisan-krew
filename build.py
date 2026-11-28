@@ -62,7 +62,8 @@ sub("${o.code} · Hub ${o.hub}", "${esc(o.code)}${o.hub?' · Hub '+esc(o.hub):''
 sub('<div class="mt-3 text-xs text-brand-900/50">GPS ${o.lat}, ${o.lng}</div>',
     '<div class="mt-3 flex items-center justify-between gap-2 text-xs text-brand-900/50"><span>GPS ${o.lat}, ${o.lng}</span>${kCanOutlet()?`<button class="btn-soft min-h-0 px-3 py-1.5 text-xs" data-a="k-editoutlet" data-id="${o.id}">Kemas kini</button>`:\'\'}</div>')
 
-# 5. Kunci masuk pekerja
+# 5. Kunci masuk pekerja (+ Assistant SV perlu kebenaran SV untuk melihat data staf)
+sub("function vStaff(){\n", "function vStaff(){\n  if (kNoStaffAccess()) return kNoAccessView();\n")
 sub("orang`) + outletTabs()", "orang`, kEmpAct()) + outletTabs()")
 sub("</tbody></table></div>`);\n}\nfunction vStaffDetail", "</tbody></table></div>`) + kHqCard();\n}\nfunction vStaffDetail")
 sub('`<button class="btn-ghost mb-3 px-2" data-a="back">← Senarai pekerja</button>`',

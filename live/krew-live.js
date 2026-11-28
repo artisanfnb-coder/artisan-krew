@@ -27,7 +27,7 @@ function akQ(fn){
 }
 /* Pastikan setiap outlet & pekerja ada struktur yang diperlukan oleh paparan */
 function ensureShape(){
-  S.sales = S.sales || {}; S.attHist = S.attHist || {}; S.fin = S.fin || {}; S.bal = S.bal || {}; S.imgs = S.imgs || {};
+  S.grants = S.grants || {}; S.sales = S.sales || {}; S.attHist = S.attHist || {}; S.fin = S.fin || {}; S.bal = S.bal || {}; S.imgs = S.imgs || {};
   (S.outlets || []).forEach(o => {
     o.docs = o.docs || {}; o.radius = +o.radius || 100;
     S.sales[o.id] = S.sales[o.id] || { forecast: 0, month: 0, yesterday: 0 };
@@ -44,21 +44,25 @@ const save = () => {
   if (!akReady || !KREW_UID) return;
   Object.keys(S).filter(k => !AK_LOCAL.includes(k) && k !== 'imgs' && S[k] != null).forEach(k => {
     const j = JSON.stringify(S[k]); if (akSynced[k] === j) return; akSynced[k] = j;
-    akQ(() => sb.from('krew_state').upsert({ key: k, value: JSON.parse(j), updated_at: new Date().toISOString() }));
+    akQ(() => sb.rpc('krew_put', { p_key: k, p_val: JSON.parse(j) }));
   });
-  Object.entries(S.imgs || {}).forEach(([k, v]) => { if (!v || akImgSynced[k] === v) return; akImgSynced[k] = v; akQ(() => sb.from('krew_imgs').upsert({ key: k, data: v })); });
+  Object.entries(S.imgs || {}).forEach(([k, v]) => { if (!v || akImgSynced[k] === v) return; akImgSynced[k] = v; akQ(() => sb.rpc('krew_put_img', { p_key: k, p_data: v })); });
 };
 function akApplyRow(r){
   if (!r || !r.key || AK_LOCAL.includes(r.key)) return false;
   const j = JSON.stringify(r.value); if (akSynced[r.key] === j) return false;
   S[r.key] = r.value; akSynced[r.key] = j; return true;
 }
-async function krewLoad(){
-  const st = await sb.from('krew_state').select('key,value'); if (st.error) throw st.error;
-  let ch = false; st.data.forEach(r => { ch = akApplyRow(r) || ch; });
-  const im = await sb.from('krew_imgs').select('key,data');
-  (im.data || []).forEach(r => { if (akImgSynced[r.key] !== r.data) { S.imgs[r.key] = r.data; akImgSynced[r.key] = r.data; ch = true; } });
+async function krewLoad(imgs){
+  const st = await sb.rpc('krew_get_state'); if (st.error) throw st.error;
+  let ch = false; Object.entries(st.data || {}).forEach(([key, value]) => { ch = akApplyRow({ key, value }) || ch; });
+  if (imgs !== false) ch = (await krewLoadImgs()) || ch;
   ensureShape(); return ch;
+}
+async function krewLoadImgs(){
+  const im = await sb.rpc('krew_get_imgs'); let ch = false;
+  Object.entries(im.data || {}).forEach(([k, v]) => { if (akImgSynced[k] !== v) { S.imgs[k] = v; akImgSynced[k] = v; ch = true; } });
+  return ch;
 }
 function akBusy(){
   if ($('#modal')?.innerHTML.trim()) return true;
@@ -69,13 +73,16 @@ function akRender(){ ensureShape(); if (S.user && !emp(S.user)) { krewLogout(); 
 setInterval(() => { if (akDeferred && !akBusy()) { akDeferred = false; render(); } }, 1500);
 function krewSubscribe(){
   if (akSub) return;
+  let tmr = null, wantImgs = false;
   akSub = sb.channel('krew-live')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'krew_state' }, p => { if (akApplyRow(p.new)) akRender(); })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'krew_imgs' }, p => { const r = p.new; if (r?.key && akImgSynced[r.key] !== r.data) { S.imgs[r.key] = r.data; akImgSynced[r.key] = r.data; akRender(); } })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'krew_ping' }, p => {
+      if (p.new?.key === 'imgs') wantImgs = true;
+      clearTimeout(tmr); tmr = setTimeout(async () => { const wi = wantImgs; wantImgs = false; try { if (await krewLoad(wi)) akRender(); } catch {} }, 400);
+    })
     .subscribe();
 }
 /* Semakan berkala (sandaran jika sambungan masa nyata terputus) */
-setInterval(async () => { if (akReady && KREW_UID && document.visibilityState === 'visible') { try { if (await krewLoad()) akRender(); } catch {} } }, 60000);
+setInterval(async () => { if (akReady && KREW_UID && document.visibilityState === 'visible') { try { if (await krewLoad(false)) akRender(); } catch {} } }, 60000);
 
 async function krewAfterAuth(user){
   KREW_UID = user.id;
@@ -152,7 +159,15 @@ function kHqCard(){
 }
 function kEmpDetailAct(e){
   if (!kCanEmp()) return '';
-  return `<div class="flex flex-wrap gap-2"><button class="btn-soft min-h-0 px-3 py-2 text-sm" data-a="k-editemp" data-id="${e.id}">Kemas kini maklumat</button>${e.username && ['owner','manager','accountant'].includes(me().role) && e.id !== me().id ? `<button class="btn-ghost min-h-0 px-3 py-2 text-sm" data-a="k-resetlogin" data-id="${e.id}">Set semula log masuk</button>` : ''}${me().role === 'owner' && e.id !== me().id ? `<button class="btn-danger min-h-0 px-3 py-2 text-sm" data-a="k-delemp" data-id="${e.id}">Padam</button>` : ''}</div>`;
+  return `<div class="flex flex-wrap gap-2">${kGrantBtn(e)}<button class="btn-soft min-h-0 px-3 py-2 text-sm" data-a="k-editemp" data-id="${e.id}">Kemas kini maklumat</button>${e.username && (['owner','manager','accountant'].includes(me().role) || (me().role === 'oic' && e.outlet === me().outlet && ['staff','supervisor'].includes(e.role))) && e.id !== me().id ? `<button class="btn-ghost min-h-0 px-3 py-2 text-sm" data-a="k-resetlogin" data-id="${e.id}">Set semula log masuk</button>` : ''}${me().role === 'owner' && e.id !== me().id ? `<button class="btn-danger min-h-0 px-3 py-2 text-sm" data-a="k-delemp" data-id="${e.id}">Padam</button>` : ''}</div>`;
+}
+const kTeamOk = () => { const u = me(); return u && (['owner','manager','accountant','oic'].includes(u.role) || (u.role === 'supervisor' && S.grants?.[u.id]?.on)); };
+const kNoStaffAccess = () => me()?.role === 'supervisor' && !kTeamOk();
+const kNoAccessView = () => head('Pekerja', '') + card('', `<div class="py-6 text-center"><div class="text-3xl">🔒</div><div class="mt-2 font-semibold">Akses data staf memerlukan kebenaran Supervisor (SV)</div><p class="mt-1 text-sm text-brand-900/60">Minta SV outlet anda buka profil anda dan tekan <b>Benarkan akses data staf</b>.</p></div>`);
+function kGrantBtn(e){
+  const u = me(); if (!(u.role === 'oic' && e.role === 'supervisor' && e.outlet === u.outlet)) return '';
+  const on = S.grants?.[e.id]?.on;
+  return `<button class="${on ? 'btn-danger' : 'btn-primary'} min-h-0 px-3 py-2 text-sm" data-a="k-grant" data-id="${e.id}">${on ? 'Tarik balik akses data staf' : 'Benarkan akses data staf'}</button>`;
 }
 function kWide(){ const d = $('#modal > div > div'); if (d) { d.classList.replace('max-w-md', 'max-w-3xl'); d.classList.add('max-h-[90vh]', 'overflow-y-auto'); } }
 const kIn = (label, name, val, type = 'text', extra = '') => `<label class="block"><span class="label">${label}</span><input name="${name}" type="${type}" class="input" value="${kAttr(val)}" ${extra}></label>`;
@@ -225,6 +240,12 @@ document.addEventListener('click', async ev => {
     akGetFixAny(fx => { t.textContent = '📍 Guna lokasi saya sekarang'; if (!fx || fx.err) return toast(fx?.err || 'Lokasi tidak dapat dikesan', true);
       f.lat.value = fx.lat.toFixed(6); f.lng.value = fx.lng.toFixed(6); toast(`Lokasi diambil (ketepatan ±${Math.round(fx.acc)} m)`); });
     return;
+  }
+  if (a === 'k-grant') {
+    const e = emp(id), on = !S.grants?.[id]?.on;
+    S.grants = { ...(S.grants || {}), [id]: { on, by: me().id, at: Date.now() } };
+    notify([id], on ? 'Akses data staf dibenarkan' : 'Akses data staf ditarik balik', `Oleh ${me().name}`, 'pekerja');
+    save(); render(); return toast(on ? `${e.name} kini boleh melihat data staf outlet` : `Akses ${e.name} ditarik balik`);
   }
   if (a === 'k-resetlogin') {
     const e = emp(id); if (!confirm(`Set semula log masuk ${e.name}? Mereka akan cipta kata laluan baru pada log masuk seterusnya.`)) return;
