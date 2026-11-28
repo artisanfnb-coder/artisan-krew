@@ -53,14 +53,19 @@ sub("akConnect();", "krewBoot();")
 sub("  if (!S.user) { $('#app').innerHTML = vLogin(); return; }",
     "  if (!S.user) { $('#app').innerHTML = !KREW_BOOTED ? `<div class=\"flex min-h-screen items-center justify-center text-sm font-semibold text-brand-900/60\">Memuatkan…</div>` : KREW_EMPTY ? vSetup() : vLogin(); return; }")
 sub("  const allowed = NAV.find(n=>n[0]===S.route);",
-    "  if (!S.outlets.length && ['owner','manager'].includes(me().role)) S.route = 'outlet';\n  const allowed = NAV.find(n=>n[0]===S.route);")
+    "  if (!S.outlets.length && me().role === 'owner') S.route = 'tetapan';\n  const allowed = NAV.find(n=>n[0]===S.route);")
 
 # 4. Kunci masuk outlet
 sub("head('Outlet','Outlet disegerakkan secara automatik dari Order System Hub')",
-    "head('Outlet','Maklumat outlet, lokasi GPS & dokumen', kOutletAct()) + (myOutlets().length ? '' : card('', empty('Belum ada outlet. Tekan \"+ Tambah outlet\" untuk mula.')))")
+    "head('Outlet','Maklumat outlet, lokasi GPS & dokumen', kOutletAct()) + (myOutlets().length ? '' : card('', empty('Belum ada cawangan. Pemilik mendaftar cawangan di Tetapan.')))")
 sub("${o.code} · Hub ${o.hub}", "${esc(o.code)}${o.hub?' · Hub '+esc(o.hub):''}")
 sub('<div class="mt-3 text-xs text-brand-900/50">GPS ${o.lat}, ${o.lng}</div>',
     '<div class="mt-3 flex items-center justify-between gap-2 text-xs text-brand-900/50"><span>GPS ${o.lat}, ${o.lng}</span>${kCanOutlet()?`<button class="btn-soft min-h-0 px-3 py-1.5 text-xs" data-a="k-editoutlet" data-id="${o.id}">Kemas kini</button>`:\'\'}</div>')
+
+sub("</span>${badge(...s)}</li>`}).join('')}</ul>", "</span><span class=\"flex items-center\">${badge(...s)}${kDocLink(o,k)}</span></li>`}).join('')}</ul>")
+# Pendaftaran cawangan di Tetapan
+sub("return head('Tetapan', 'Penanda aras tenaga kerja & kos untuk untung bersih')",
+    "return head('Tetapan', 'Cawangan, penanda aras tenaga kerja & kos') + kSettingsOutlets() + '<div class=\"mt-6\"></div>'")
 
 # 5. Kunci masuk pekerja (+ Assistant SV perlu kebenaran SV untuk melihat data staf)
 sub("function vStaff(){\n", "function vStaff(){\n  if (kNoStaffAccess()) return kNoAccessView();\n")
