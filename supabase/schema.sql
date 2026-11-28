@@ -96,3 +96,13 @@ do $$ begin
   begin alter publication supabase_realtime add table public.krew_state; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.krew_imgs;  exception when duplicate_object then null; end;
 end $$;
+
+-- Cari nama pengguna daripada nama pengguna atau e-mel (untuk skrin log masuk, sebelum log masuk)
+create or replace function public.krew_lookup(p text) returns text
+language sql stable security definer set search_path = public as $$
+  select lower(x->>'username') from public.krew_state s, jsonb_array_elements(s.value) x
+   where s.key = 'employees' and coalesce(x->>'username','') <> ''
+     and (lower(x->>'username') = lower(trim(p)) or lower(coalesce(x->>'email','')) = lower(trim(p)))
+   limit 1;
+$$;
+grant execute on function public.krew_lookup to anon, authenticated;
