@@ -619,7 +619,7 @@ const R = {
 };
 const ok = k => R[k] && R[k][2]();
 function route(){ const h = location.hash.slice(1); if (ok(h)) return h; return app()==='staff' ? 'utama' : app()==='sv' ? 'hari-ini' : 'ringkasan'; }
-const pendingFor = () => leavesToApprove().length + transfersToApprove().length + paysToAct().length;
+const pendingFor = () => (S.regs || []).length + leavesToApprove().length + transfersToApprove().length + paysToAct().length;
 
 let lastRoute = null, loginEnter = false;
 const TI = {dokumen:'M14 3H6v18h12V7zM14 3v4h4M9 13l2 2 4-4', lain:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', 'hari-ini':ICON.home, ringkasan:ICON.home, utama:ICON.home, kehadiran:ICON.rec, rekod:ICON.rec, import:'M12 3v12M7 10l5 5 5-5M5 21h14', roster:ICON.roster, kelulusan:'M9 12l2 2 4-4M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', gaji:ICON.slip, slip:ICON.slip, pekerja:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', laporan:'M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6', cuti:ICON.leave, profil:ICON.user, tetapan:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z'};
@@ -1780,7 +1780,7 @@ function bellSheet(){
 }
 
 /* ---------- Kelulusan ---------- */
-function vApprovals(){
+function vApprovalsBase(){
   const L = leavesToApprove(), T = transfersToApprove(), Py = paysToAct(), B = LVL() >= 3 ? S.employees.filter(e => e.bankPending && canOutlet(curOutlet(e))) : [];
   const mineOut = S.leaves.filter(l => l.status === 'pending' && !canApproveLeave(l) && canOutlet(outletOn(emp(l.emp), l.from)));
   const hist = S.leaves.filter(l => l.status !== 'pending' && canOutlet(outletOn(emp(l.emp), l.from))).slice(-8).reverse();
@@ -1896,7 +1896,7 @@ function openEditor(kind, id){
 /* ======================= Artisan People · lapisan data live (Supabase) ======================= */
 const sb = window.supabase.createClient('https://baovblilprckjumgkxgx.supabase.co', 'sb_publishable_6IdcXqZZWTJOe5T0mROPlw_H9LH0Xsl', {auth: {persistSession: true, storageKey: 'ap-auth'}});
 const apMail = u => `${String(u).toLowerCase()}@people.ayamgepukartisan.com`;
-let AP_EMPTY = false, AP_BOOTED = false, AP_READY = false, apSub = null, apQ = Promise.resolve(), apErrShown = 0;
+let AP_VIEW = '', AP_WAIT = null, AP_OUTS = [], AP_EMPTY = false, AP_BOOTED = false, AP_READY = false, apSub = null, apQ = Promise.resolve(), apErrShown = 0;
 const AP_OBJ = {att:2, pay:2, roster:2, status:1, payStatus:1, rosterSt:1, kpi:1, notes:1, roles:1};
 const AP_ARR = ['employees','users','outlets','leaves','transfers','acting'];
 const AP_WHOLE = ['holidays','shifts','rates','items','cfg','company'];
@@ -1943,6 +1943,7 @@ async function apLoad(withImgs){
   const b = seed(), d = st.data || {};
   AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes'].includes(k) ? {} : b[k]); });
   S.company ||= {name:'', docs:{}};
+  const rq = await sb.rpc('ap_list_requests'); S.regs = rq.error ? [] : (rq.data || []);
   if (withImgs) { const im = await sb.rpc('ap_get_imgs'); if (!im.error) S.imgs = im.data || {}; }
   apTake();
 }
@@ -1959,7 +1960,10 @@ setInterval(async () => { if (AP_READY && document.visibilityState === 'visible'
 async function apAfterAuth(user){
   let m = (await sb.from('ap_members').select('uid,username').eq('user_id', user.id).maybeSingle()).data;
   if (!m) { const uname = (user.email || '').split('@')[0], c = await sb.rpc('ap_claim_member', {p_username: uname});
-    if (c.error) { await sb.auth.signOut(); toast(c.error.message); render(); return; } m = {uid: c.data}; }
+    if (c.error) { const rq = await sb.rpc('ap_my_request'); if (rq.data) { AP_WAIT = rq.data; AP_VIEW = 'wait'; render(); return; }
+      await sb.auth.signOut(); toast('Akaun belum didaftarkan — tekan "Daftar akaun baharu"'); render(); return; }
+    m = {uid: c.data}; }
+  AP_WAIT = null; AP_VIEW = '';
   try { await apLoad(true); } catch (err) { toast('Data tidak dapat dimuatkan: ' + (err.message || err)); return; }
   S.me = m.uid; AP_READY = true;
   if (!me()) { await apLogout(); return toast('Akaun anda tiada dalam senarai pengguna'); }
@@ -1996,8 +2000,10 @@ async function apLogin(f){
 }
 function vLogin(){
   if (!AP_BOOTED) return `<div class="lg"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="" style="height:110px"><p>Memuatkan…</p></div></div></div></div>`;
-  if (!AP_EMPTY) return vLoginBase().replace('Lupa kata laluan?', 'Lupa kata laluan? / Log masuk kali pertama');
-  return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="Ayam Gepuk Artisan" style="height:110px"><h1>ARTISAN PEOPLE</h1><p>Persediaan pertama — daftar akaun Pemilik</p></div>
+  if (!AP_EMPTY && AP_VIEW === 'reg') return apRegHtml();
+  if (!AP_EMPTY && AP_VIEW === 'wait' && AP_WAIT) return apWaitHtml();
+  if (!AP_EMPTY) return vLoginBase().replace('</form>', '</form><button type="button" class="btn obtn" data-act="apReg" style="width:100%">Daftar akaun baharu</button>');
+  return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="Ayam Gepuk Artisan" style="height:110px"><h1>ARTISAN PEOPLE</h1><p><b>Daftar sebagai Pemilik</b> — sistem masih kosong, akaun pertama menjadi Pemilik</p></div>
     <form id="apSetupF" style="display:grid;gap:12px"><div class="fields"><label>Nama anda<input name="name" required placeholder="cth: Hakim"></label><label>Nama pengguna<input name="user" required pattern="[a-z0-9._\\-]{3,30}" autocapitalize="none" placeholder="huruf kecil, cth: hakim"></label><label>Kata laluan (min. 6 aksara)<input name="pw" type="password" minlength="6" required autocomplete="new-password"></label><label>Nama syarikat<input name="co" value="Artisan Food & Beverages Sdn Bhd"></label></div><button class="btn pri go">Daftar & mula</button></form>
     <p class="note" style="margin:0">Selepas ini, daftar outlet di Tetapan → Outlet, kemudian pekerja dan pengguna.</p></div></div></div>`;
 }
@@ -2022,6 +2028,69 @@ document.addEventListener('submit', ev => { const f = ev.target; if (f.id === 'a
 document.addEventListener('click', ev => { const t = ev.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act;
   if (a === 'kpiSync') { ev.v2done = true; toast('Sambungan KPI Hub belum diaktifkan — skor KPI akan disegerak bila dipautkan'); }
   if (a === 'impSample' || a === 'reset' || a === 'asRole') { ev.v2done = true; toast('Tidak tersedia dalam app sebenar'); }
+}, true);
+
+/* ---------- Daftar sendiri → tunggu kelulusan atasan ---------- */
+const AP_REG_ROLES = [['staff','Staf'],['asv','Pembantu SV'],['sv','Supervisor'],['manager','Manager'],['area','Area manager'],['akaun','Akauntan / HR']];
+const AP_WHO = {staff:'Supervisor outlet (atau Manager / Pemilik)', asv:'Supervisor outlet (atau Manager / Pemilik)', sv:'Manager (atau Pemilik)', manager:'Pemilik', area:'Pemilik', akaun:'Pemilik'};
+function apRegHtml(){
+  return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="" style="height:90px"><h1>DAFTAR AKAUN</h1><p>Akaun aktif selepas diluluskan oleh atasan anda</p></div>
+    <form id="apRegF" style="display:grid;gap:12px"><div class="fields"><label>Nama penuh<input name="name" required autocomplete="name"></label><label>No. telefon<input name="phone" inputmode="tel" required></label>
+    <label>Outlet<select name="outlet"><option value="">— Pejabat / tiada outlet —</option>${AP_OUTS.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select></label>
+    <label>Jawatan<select name="role">${AP_REG_ROLES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+    <label>Nama pengguna<input name="user" required pattern="[a-z0-9._\\-]{3,30}" autocapitalize="none" placeholder="huruf kecil, cth: ali.abu"></label><label>Kata laluan (min. 6 aksara)<input name="pw" type="password" minlength="6" required autocomplete="new-password"></label></div>
+    <button class="btn pri go">Hantar pendaftaran</button></form><button type="button" class="note" data-act="apBack" style="background:none;border:0;text-decoration:underline;min-height:36px">Sudah ada akaun? Log masuk</button></div></div></div>`;
+}
+function apWaitHtml(){
+  const r = AP_WAIT, rl = (AP_REG_ROLES.find(x => x[0] === r.role) || [, r.role])[1], rej = r.status === 'rejected';
+  return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="" style="height:90px"><h1>${rej ? 'PENDAFTARAN DITOLAK' : 'MENUNGGU KELULUSAN'}</h1></div>
+    <div class="ios-list"><div class="ios-row plain" style="cursor:default"><span class="tx">${esc(r.name)}<small>@${esc(r.username)} · ${esc(rl)}${r.outlet ? ' · ' + esc((AP_OUTS.find(o => o.id === r.outlet) || {}).name || '') : ''}</small></span></div></div>
+    <p class="note" style="margin:0">${rej ? `Ditolak oleh ${esc(r.by_name || 'atasan')}${r.note ? ` — ${esc(r.note)}` : ''}. Anda boleh daftar semula dengan maklumat yang betul.` : `Pendaftaran dihantar ${esc(String(r.created_at).slice(0,10).split('-').reverse().join('.'))}. Perlu diluluskan oleh <b>${AP_WHO[r.role] || 'atasan'}</b>. Halaman ini dikemas kini sendiri.`}</p>
+    <div style="display:grid;gap:8px">${rej ? '<button class="btn pri go" data-act="apReg">Daftar semula</button>' : '<button class="btn pri go" data-act="apRecheck">Semak status</button>'}<button class="btn obtn" data-act="apOut">Log keluar</button></div></div></div></div>`;
+}
+async function apOuts(){ try { const r = await sb.rpc('ap_public_outlets'); AP_OUTS = r.data || []; } catch {} }
+async function apRegister(f){
+  const fd = new FormData(f), user = String(fd.get('user')).trim().toLowerCase(), pw = String(fd.get('pw'));
+  apBtn(f, true);
+  try {
+    const lk = await sb.rpc('ap_lookup', {p: user}); if (lk.data) return toast('Nama pengguna sudah digunakan');
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session || session.user.email !== apMail(user)) { await sb.auth.signOut();
+      let s2 = await sb.auth.signUp({email: apMail(user), password: pw});
+      if (s2.error && /registered|exists/i.test(s2.error.message)) { s2 = await sb.auth.signInWithPassword({email: apMail(user), password: pw}); if (s2.error) return toast('Nama pengguna sudah digunakan'); }
+      else if (s2.error) return toast(/least|6/.test(s2.error.message) ? 'Kata laluan sekurang-kurangnya 6 aksara' : s2.error.message);
+      if (!s2.data.session) return toast('Akaun dicipta tetapi belum aktif — matikan "Confirm email" dalam Supabase Auth.'); }
+    const r = await sb.rpc('ap_register', {p_username: user, p_name: String(fd.get('name')).trim(), p_phone: String(fd.get('phone')).trim(), p_outlet: String(fd.get('outlet')), p_role: String(fd.get('role'))});
+    if (r.error) return toast(r.error.message);
+    AP_WAIT = (await sb.rpc('ap_my_request')).data; AP_VIEW = 'wait'; render(); toast('Pendaftaran dihantar — tunggu kelulusan');
+  } finally { apBtn(f, false); }
+}
+setInterval(async () => { if (AP_VIEW === 'wait' && document.visibilityState === 'visible') { const { data: { user } } = await sb.auth.getUser(); if (user) apAfterAuth(user); } }, 30000);
+function apRegSection(){
+  const R = S.regs || []; if (!R.length) return '';
+  return `<section class="card"><h2 style="font-size:22px">Pendaftaran akaun</h2><p class="note" style="margin-top:0">Staf & Pembantu SV: diluluskan Supervisor outlet. Supervisor: Manager. Manager & Akauntan: Pemilik.</p>
+    ${R.map(r => `<div class="ap"><div><b>${esc(r.name)}</b> <span class="mut">@${esc(r.username)}</span><div>${esc((AP_REG_ROLES.find(x => x[0] === r.role) || [, r.role])[1])} · ${esc(outlet(r.outlet)?.name || 'Pejabat')} · ${esc(r.phone || '')}</div><div class="note">Didaftar ${esc(String(r.created_at).slice(0,10).split('-').reverse().join('.'))}</div></div>
+    <div class="row"><button class="btn sm" data-act="apRegNo" data-id="${r.id}">Tolak</button><button class="btn sm pri" data-act="apRegOk" data-id="${r.id}">Lulus</button></div></div>`).join('')}</section>`;
+}
+function vApprovals(){ const n = (S.regs || []).length; let h = vApprovalsBase().replace('<div style="display:grid;gap:16px">', '<div style="display:grid;gap:16px">' + apRegSection()); if (n) h = h.replace(/<h1>(?:(\d+) menunggu anda|Tiada permohonan menunggu)<\/h1>/, (m, x) => `<h1>${(+x || 0) + n} menunggu anda</h1>`); return h; }
+async function apDecideRpc(args, msg){ await apQ; const x = await sb.rpc('ap_decide_request', args); if (x.error) return toast(x.error.message); await apLoad(true); render(); toast(msg); }
+function apDecide(r){
+  const L = LVL(), roles = Object.entries(S.roles).filter(([k, x]) => k !== 'owner' && ((x.lvl ?? 1) < L || L >= 5));
+  const emps = S.employees.filter(e => e.active && !S.users.some(u => u.emp === e.id) && (!r.outlet || curOutlet(e) === r.outlet));
+  dialog(`<h2>Lulus pendaftaran</h2><p class="note" style="margin:0"><b>${esc(r.name)}</b> @${esc(r.username)} · ${esc(outlet(r.outlet)?.name || 'Pejabat')}</p>
+    <label class="f">Peranan<select name="role">${roles.map(([k, x]) => `<option value="${k}" ${k === r.role ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <label class="f">Rekod pekerja<select name="emp"><option value="new">Cipta rekod pekerja baharu</option>${emps.map(e => `<option value="${e.id}">${esc(e.sys)} · ${esc(e.pos)}</option>`).join('')}${['manager','area','akaun'].includes(r.role) ? '<option value="">Tiada (pejabat)</option>' : ''}</select></label>
+    <p class="note" style="margin:0">Rekod baharu bermula sebagai Percubaan — lengkapkan IC, bank & gaji di Dokumen.</p>`, fd => { apDecideRpc({p_id: r.id, p_ok: true, p_role: String(fd.get('role')), p_emp: String(fd.get('emp')), p_note: null}, `${r.name} diluluskan — boleh log masuk sekarang`); }, 'Lulus');
+}
+document.addEventListener('submit', ev => { const f = ev.target; if (f.id === 'apRegF') { ev.preventDefault(); ev.v2done = true; apRegister(f); } }, true);
+document.addEventListener('click', async ev => { const t = ev.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act;
+  if (a === 'apReg') { ev.v2done = true; await apOuts(); AP_VIEW = 'reg'; render(); }
+  if (a === 'apBack') { ev.v2done = true; AP_VIEW = ''; render(); }
+  if (a === 'apOut') { ev.v2done = true; AP_VIEW = ''; AP_WAIT = null; await sb.auth.signOut(); render(); }
+  if (a === 'apRecheck') { ev.v2done = true; const { data: { user } } = await sb.auth.getUser(); if (user) { await apAfterAuth(user); if (AP_VIEW === 'wait') toast(AP_WAIT?.status === 'rejected' ? 'Pendaftaran ditolak' : 'Masih menunggu kelulusan'); } }
+  if (a === 'apRegOk') { ev.v2done = true; const r = (S.regs || []).find(x => x.id === t.dataset.id); if (r) apDecide(r); }
+  if (a === 'apRegNo') { ev.v2done = true; const r = (S.regs || []).find(x => x.id === t.dataset.id); if (!r) return;
+    dialog(`<h2>Tolak pendaftaran</h2><p class="note" style="margin:0">${esc(r.name)} @${esc(r.username)}</p><label class="f">Sebab<input name="note" required placeholder="cth: bukan pekerja outlet ini"></label>`, fd => { apDecideRpc({p_id: r.id, p_ok: false, p_role: null, p_emp: null, p_note: String(fd.get('note'))}, 'Pendaftaran ditolak'); }, 'Tolak'); }
 }, true);
 
 /* ============ Mula ============ */

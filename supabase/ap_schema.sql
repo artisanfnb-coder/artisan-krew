@@ -266,3 +266,118 @@ revoke execute on function public.ap_ctx, public.ap_full, public.ap_can_write, p
 grant execute on function public.ap_is_member, public.ap_claim_owner, public.ap_claim_member, public.ap_reset_member,
   public.ap_get_state, public.ap_put, public.ap_set, public.ap_upsert, public.ap_remove, public.ap_log_add, public.ap_get_imgs, public.ap_put_img to authenticated;
 grant execute on function public.ap_is_empty, public.ap_lookup to anon, authenticated;
+
+-- ============ Pendaftaran sendiri + kelulusan ikut tahap atasan (v2.1) ============
+create table if not exists public.ap_requests (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid unique references auth.users(id) on delete cascade,
+  username   text not null,
+  name       text not null,
+  phone      text,
+  outlet     text,
+  role       text not null,
+  status     text not null default 'pending',
+  note       text,
+  by_name    text,
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+alter table public.ap_requests enable row level security;
+revoke all on public.ap_requests from anon, authenticated;
+drop trigger if exists ap_requests_ping on public.ap_requests;
+create or replace function public.ap_req_ping() returns trigger language plpgsql security definer set search_path = public as $$
+begin insert into public.ap_ping(key, at) values ('requests', now()) on conflict (key) do update set at = excluded.at; return null; end $$;
+create trigger ap_requests_ping after insert or update or delete on public.ap_requests for each row execute function public.ap_req_ping();
+
+create or replace function public.ap_role_lvl(p_role text) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((select (value -> p_role ->> 'lvl')::int from public.ap_state where key = 'roles'),
+                  case p_role when 'owner' then 5 when 'akaun' then 4 when 'manager' then 3 when 'area' then 3 when 'sv' then 2 else 1 end);
+$$;
+
+-- Senarai outlet untuk borang daftar (sebelum log masuk: nama sahaja)
+create or replace function public.ap_public_outlets() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce((select jsonb_agg(jsonb_build_object('id', x->'id', 'name', x->'name')) from public.ap_state s, jsonb_array_elements(s.value) x where s.key = 'outlets'), '[]');
+$$;
+
+create or replace function public.ap_register(p_username text, p_name text, p_phone text, p_outlet text, p_role text) returns void
+language plpgsql security definer set search_path = public as $$
+declare u text := lower(trim(p_username));
+begin
+  if auth.uid() is null then raise exception 'Belum log masuk'; end if;
+  if exists (select 1 from public.ap_members where user_id = auth.uid()) then raise exception 'Akaun ini sudah aktif'; end if;
+  if u !~ '^[a-z0-9._-]{3,30}$' then raise exception 'Nama pengguna: 3–30 huruf kecil / nombor'; end if;
+  if coalesce(trim(p_name), '') = '' then raise exception 'Isi nama penuh'; end if;
+  if p_role not in ('staff','asv','sv','manager','area','akaun') then raise exception 'Jawatan tidak sah'; end if;
+  if public.ap_lookup(u) is not null or exists (select 1 from public.ap_requests where username = u and user_id <> auth.uid() and status = 'pending') then raise exception 'Nama pengguna sudah digunakan'; end if;
+  insert into public.ap_requests(user_id, username, name, phone, outlet, role) values (auth.uid(), u, trim(p_name), p_phone, nullif(p_outlet, ''), p_role)
+    on conflict (user_id) do update set username = excluded.username, name = excluded.name, phone = excluded.phone, outlet = excluded.outlet, role = excluded.role,
+      status = 'pending', note = null, by_name = null, decided_at = null, created_at = now();
+end $$;
+
+create or replace function public.ap_my_request() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select to_jsonb(r) - 'user_id' from public.ap_requests r where r.user_id = auth.uid();
+$$;
+
+create or replace function public.ap_can_decide(p_role text, p_outlet text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare c record; outs jsonb;
+begin
+  select * into c from public.ap_ctx();
+  if c.uid is null or coalesce(c.app, 'staff') = 'staff' then return false; end if;
+  if c.lvl >= 5 then return true; end if;
+  if public.ap_role_lvl(p_role) >= c.lvl then return false; end if;
+  if c.perms ? 'view_all' then return true; end if;
+  select x->'outlets' into outs from public.ap_state s, jsonb_array_elements(s.value) x where s.key = 'users' and x->>'id' = c.uid;
+  return p_outlet is not null and coalesce(outs, '[]'::jsonb) ? p_outlet;
+end $$;
+
+create or replace function public.ap_list_requests() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare o jsonb;
+begin
+  if not public.ap_full() then return '[]'; end if;
+  select coalesce(jsonb_agg(to_jsonb(r) - 'user_id' order by r.created_at), '[]') into o from public.ap_requests r
+   where r.status = 'pending' and public.ap_can_decide(r.role, r.outlet);
+  return o;
+end $$;
+
+create or replace function public.ap_decide_request(p_id uuid, p_ok boolean, p_role text, p_emp text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare r public.ap_requests; c record; me_name text; nu text; ne text; today text := to_char(now() at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM-DD'); rl text;
+begin
+  select * into r from public.ap_requests where id = p_id and status = 'pending' for update;
+  if r.id is null then raise exception 'Permohonan tiada / sudah diputuskan'; end if;
+  rl := coalesce(nullif(p_role, ''), r.role);
+  if not public.ap_can_decide(r.role, r.outlet) or not public.ap_can_decide(rl, r.outlet) then raise exception 'Tiada kebenaran meluluskan jawatan ini'; end if;
+  select * into c from public.ap_ctx();
+  select x->>'name' into me_name from public.ap_state s, jsonb_array_elements(s.value) x where s.key = 'users' and x->>'id' = c.uid;
+  if not p_ok then
+    update public.ap_requests set status = 'rejected', note = p_note, by_name = me_name, decided_at = now() where id = p_id; return;
+  end if;
+  if public.ap_lookup(r.username) is not null then raise exception 'Nama pengguna sudah digunakan'; end if;
+  nu := 'u' || substr(md5(random()::text), 1, 8);
+  ne := nullif(p_emp, '');
+  if ne = 'new' then
+    ne := 'e' || substr(md5(random()::text), 1, 8);
+    insert into public.ap_state(key, value) values ('employees', '[]') on conflict (key) do nothing;
+    update public.ap_state set value = value || jsonb_build_array(jsonb_build_object(
+      'id', ne, 'full', upper(r.name), 'sys', upper(r.name), 'pos', case rl when 'sv' then 'SUPERVISOR' when 'asv' then 'ASST SUPERVISOR' when 'manager' then 'MANAGER' when 'area' then 'AREA MANAGER' when 'akaun' then 'AKAUNTAN' else 'STAFF' end,
+      'no', '', 'start', today, 'hist', jsonb_build_array(jsonb_build_object('outlet', r.outlet, 'from', today)), 'active', true, 'foreign', false, 'nat', 'Malaysia',
+      'basic', 0, 'allow', 0, 'kpiAllow', 0, 'phone', coalesce(r.phone, ''), 'docs', '{}'::jsonb, 'status', 'Percubaan', 'payType', 'Bulanan', 'empType', 'Tetap')),
+      updated_at = now(), updated_by = auth.uid() where key = 'employees';
+  end if;
+  insert into public.ap_state(key, value) values ('users', '[]') on conflict (key) do nothing;
+  update public.ap_state set value = value || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('id', nu, 'name', r.name, 'user', r.username, 'role', rl,
+      'outlets', case when r.outlet is null then '[]'::jsonb else jsonb_build_array(r.outlet) end, 'emp', ne))), updated_at = now(), updated_by = auth.uid() where key = 'users';
+  insert into public.ap_members(username, user_id, uid) values (r.username, r.user_id, nu);
+  update public.ap_requests set status = 'approved', role = rl, by_name = me_name, decided_at = now(), note = p_note where id = p_id;
+  insert into public.ap_state(key, value) values ('log', '[]') on conflict (key) do nothing;
+  update public.ap_state set value = jsonb_build_array(jsonb_build_object('t', 'lulus pendaftaran ' || r.name || ' (' || rl || ')', 'by', me_name, 'at', to_char(now() at time zone 'Asia/Kuala_Lumpur', 'DD/MM/YYYY, HH24:MI'))) || value where key = 'log';
+end $$;
+
+revoke execute on function public.ap_role_lvl, public.ap_can_decide, public.ap_register, public.ap_my_request, public.ap_list_requests, public.ap_decide_request from public, anon;
+grant execute on function public.ap_register, public.ap_my_request, public.ap_list_requests, public.ap_decide_request to authenticated;
+grant execute on function public.ap_public_outlets to anon, authenticated;

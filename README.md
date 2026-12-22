@@ -24,9 +24,13 @@ Kemas kini versi: simpan HTML prototaip → `python3 ap/build.py --from prototai
 3. Buka aplikasi **segera** → daftar akaun Pemilik (orang pertama yang buka sistem kosong menjadi Pemilik).
 4. Tetapan → Outlet → daftar cawangan; Pekerja → daftar pekerja; Tetapan → Pengguna → cipta pengguna & pautkan kepada pekerja.
 
-## Log masuk
+## Log masuk & pendaftaran
 
-- Pengguna log masuk kali pertama dengan nama pengguna yang didaftarkan + kata laluan baharu (min. 6 aksara).
+- Sistem kosong: orang pertama yang buka app mendaftar sebagai **Pemilik**.
+- Selepas itu: skrin log masuk → **Daftar akaun baharu** (nama, telefon, outlet, jawatan, nama pengguna, kata laluan). Akaun aktif hanya selepas diluluskan atasan:
+  Staf & Pembantu SV → Supervisor outlet (atau Manager / Pemilik) · Supervisor → Manager · Manager, Area manager & Akauntan → Pemilik.
+  Yang meluluskan boleh tukar peranan (ke tahap di bawahnya) dan pautkan ke rekod pekerja sedia ada atau cipta baharu.
+- Pengurusan juga boleh cipta pengguna terus di Tetapan → Pengguna; pengguna itu log masuk kali pertama dengan nama pengguna + kata laluan baharu (min. 6 aksara).
 - Lupa kata laluan: Tetapan → Pengguna → Ubah → "Set semula log masuk".
 
 ## Akses (dikuatkuasakan di pangkalan data)

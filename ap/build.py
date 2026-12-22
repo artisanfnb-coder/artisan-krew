@@ -67,6 +67,8 @@ sub("</head>", '<meta name="apple-mobile-web-app-capable" content="yes">\n<scrip
 sub("const DEMO = true;", "const DEMO = false;")
 sub("document.getElementById('lp').value !== 'demo123'", "true")
 sub("function vLogin(){", "function vLoginBase(){")
+sub("function vApprovals(){", "function vApprovalsBase(){")
+sub("const pendingFor = () => ", "const pendingFor = () => (S.regs || []).length + ")
 sub(r"const save = \(\) => \{ try \{ localStorage\.setItem\(KEY, JSON\.stringify\(S\)\);.*?\};\n", "const save = () => apSave();\n", regex=True)
 sub("S.me = null; IMP = null; save(); history.replaceState(null, '', location.pathname); loginEnter = true; render();",
     "IMP = null; history.replaceState(null, '', location.pathname); apLogout();")
