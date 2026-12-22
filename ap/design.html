@@ -269,6 +269,12 @@ td.actc,th.actc{position:sticky;right:0;background:var(--card);box-shadow:-8px 0
 .meth{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}.meth>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .meth b{font-size:14px}.meth span{font-size:12px;color:var(--mut);flex:1}.meth .btn{align-self:flex-start;min-height:34px}
 @media(max-width:640px){.meth{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.meth>div{padding:8px;align-items:center;text-align:center}.meth span{display:none}.meth b{font-size:12px}.meth .btn{align-self:center}}
+.rep td.na{color:#aaa}
+.offr{flex-wrap:wrap;gap:8px;cursor:default;min-height:56px;padding:10px 14px}.offr .tx{min-width:150px}
+.offd{display:flex;gap:4px;flex-wrap:nowrap}.offd .wd{min-width:40px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13px/1 inherit;padding:0 6px;cursor:pointer}
+.offd .wd.on{background:#1c1917;border-color:#1c1917;color:#fff}
+.offd .wd:disabled{cursor:default;opacity:.8}
+@media(max-width:640px){.offr .tx{flex:1 1 100%}.offd{width:100%}.offd .wd{flex:1;min-width:0;padding:0}}
 /* v2.0 */
 .k-TH{background:light-dark(#e53935,#7f1d1d);color:#fff}
 .k-CK{background:light-dark(#fbefd0,#3d3112);color:light-dark(#8a6414,#f3cf73)}
@@ -475,10 +481,14 @@ const APPS = {office:'Pejabat', sv:'Supervisor', staff:'Staf'};
 const PERMS = [['view_all','Lihat semua outlet'],['key_in','Isi kehadiran'],['import','Import fail mesin kehadiran'],['submit','Hantar kehadiran untuk semakan'],['verify','Kunci kehadiran bulanan / buka semula (manager)'],
   ['approve_leave','Lulus cuti'],['transfer_req','Mohon pindah pekerja'],['transfer_mgr','Lulus pindah (peringkat manager)'],['transfer_own','Lulus pindah (peringkat pemilik)'],
   ['roster_edit','Susun & ubah roster'],['payroll','Kira & ubah gaji'],['pay_submit','Hantar gaji ke pejabat'],['pay_mgr','Lulus gaji (peringkat manager)'],['pay_own','Lulus gaji (peringkat pemilik)'],['pay','Rekod pembayaran gaji (akaun)'],['formula','Ubah formula gaji'],['view_bank','Lihat bank & no. akaun'],['manage_staff','Urus pekerja'],['export','Laporan & salin ke Excel'],['manage_users','Urus pengguna, peranan & outlet'],['self','Mohon cuti & lihat slip sendiri']];
-const STATIONS0 = [['K','Kerja (belum ditetapkan)','#e7e5e4'],['CS','Cashier','#fde68a'],['HD','Hidangan (makan di kedai)','#fed7aa'],['BK','Pembungkusan','#fecaca'],['GR','Goreng','#fca5a5'],['SM','Sambal & sayur','#d9f99d'],['NS','Nasi / pembantu dapur','#fef3c7'],['KB','Kebersihan','#e9d5ff']]
+const STATIONS0 = [['K','Kerja (belum ditetapkan)','#e7e5e4'],['KB','Kebersihan','#e9d5ff'],['CS','Cashier','#fde68a'],['HD','Penyediaan makanan — makan di kedai','#fed7aa'],['BK','Penyediaan makanan — bungkus','#fecaca'],['GR','Goreng','#fca5a5'],['SM','Sambal & sayur','#d9f99d'],['NS','Pembantu dapur','#fef3c7']]
   .map(([id, name, color]) => ({id, name, start:'10:00', end:'22:00', brk:60, norm:8, color}));
 function migrateStations(){
-  if (S.shifts && !S.shifts.some(x => /^(Pagi|Tengah|Malam|Penuh)/.test(x.name))) return false;
+  if (S.shifts && !S.shifts.some(x => /^(Pagi|Tengah|Malam|Penuh)/.test(x.name))) {
+    const ren = {NS:['Nasi / pembantu dapur','Pembantu dapur'], HD:['Hidangan (makan di kedai)','Penyediaan makanan — makan di kedai'], BK:['Pembungkusan','Penyediaan makanan — bungkus']}; let ch = false;
+    S.shifts.forEach(x => { const r = ren[x.id]; if (r && x.name === r[0]) { x.name = r[1]; ch = true; } });
+    const ord = STATIONS0.map(x => x.id), pos = x => { const i = ord.indexOf(x.id); return i < 0 ? 99 : i; }, srt = [...S.shifts].sort((a, b) => pos(a) - pos(b));
+    if (srt.some((x, i) => x !== S.shifts[i])) { S.shifts = srt; ch = true; } return ch; }
   const old = new Set((S.shifts || []).map(x => x.id)); S.shifts = JSON.parse(JSON.stringify(STATIONS0)); const ok = new Set(S.shifts.map(x => x.id));
   Object.values(S.roster || {}).forEach(m => Object.values(m).forEach(r => Object.keys(r).forEach(d => { if (old.has(r[d]) && !ok.has(r[d])) r[d] = 'K'; })));
   (S.employees || []).forEach(e => { if (e.rPat && !ok.has(e.rPat.shift) && e.rPat.shift) e.rPat.shift = 'K'; }); return true;
@@ -564,10 +574,11 @@ const rosterAtt = (e, d) => { const k = S.roster?.[d.slice(0,7)]?.[e.id]?.[d]; r
 const attCode = (P, e, d) => recOf(P, e.id).d[d] || rosterAtt(e, d);
 const stOf = (P, oid) => ((S.status[P] ||= {})[oid] ||= {st:'draf'});
 const payStOf = (P, oid) => ((S.payStatus[P] ||= {})[oid] ||= {st:'draf'});
+const F_NOPAY = ['MC','EL','AL','CK'], ATT_CYC_F = ['W','O','UPL','TH','PH'];
 function summary(P, e, oid){
   const r = recOf(P, e.id), ds = days(P), c = {W:0,O:0,MC:0,UPL:0,EL:0,AL:0,PH:0,CK:0,TH:0}, off = [], lv = {UPL:[],MC:[],EL:[],AL:[],PH:[],CK:[],TH:[]};
   let eligible = 0;
-  ds.forEach(d => { if (d < e.start || (d > TODAY && !r.d[d] && !rosterAtt(e, d)) || (oid && outletOn(e, d) !== oid)) return; eligible++; const k = r.d[d] || rosterAtt(e, d) || 'W'; c[k]++; if (k === 'O') off.push(+d.slice(8)); else if (k !== 'W') lv[k].push(d); });
+  ds.forEach(d => { if (d < e.start || (d > TODAY && !r.d[d] && !rosterAtt(e, d)) || (oid && outletOn(e, d) !== oid)) return; eligible++; let k = r.d[d] || rosterAtt(e, d) || 'W'; if (e.foreign && F_NOPAY.includes(k)) k = 'UPL'; c[k]++; if (k === 'O') off.push(+d.slice(8)); else if (k !== 'W') lv[k].push(d); });
   return {c, off, lv, eligible, late:r.late, ot:r.ot, rem:r.rem, joined: e.start > ds[0] && e.start <= ds.at(-1)};
 }
 const hm = m => `${Math.floor(m/60)}HR ${m%60}M`;
@@ -890,16 +901,16 @@ function vRepAtt(){
   const list = myOutlets(), tabs = outletTabs(list), P = S.period, oid = S.outletSel, o = outlet(oid), ds = days(P), st = stOf(P, oid).st, bank = can('view_bank');
   const m = +P.slice(5), rows = staffIn(P, oid).map(e => ({e, s: summary(P, e, oid)}));
   const blank = Math.max(0, 15 - rows.length);
-  const tr = rows.map(({e,s}, i) => `<tr><td class="c">${i+1}</td><td>${esc(e.full)}</td><td class="c">${esc(e.sys)}</td><td class="c">${esc(e.pos)}</td><td class="c">${esc(e.no)}</td><td class="c b">${s.c.W}</td><td class="c b">${s.c.O||''}</td>${['MC','UPL','EL','AL','PH'].map(k => `<td class="c ${k==='UPL'?'red':'b'}">${s.c[k]||''}</td>`).join('')}<td>${s.off.map(d=>d+'HB').join(', ')}</td><td class="c red">${s.late?hm(s.late):'-'}</td><td class="c b">${s.ot?hm(s.ot):'-'}</td><td>${[s.joined?`MULA KERJA ${e.start.split('-').reverse().join('/')}`:'', s.rem].filter(Boolean).map(esc).join(' · ')}</td>${bank?`<td>${esc(e.bank)}</td><td>${esc(e.acc)}</td>`:''}</tr>`).join('') + `<tr>${'<td>&nbsp;</td>'.repeat(bank?18:16)}</tr>`.repeat(blank);
+  const tr = rows.map(({e,s}, i) => `<tr><td class="c">${i+1}</td><td>${esc(e.full)}</td><td class="c">${esc(e.sys)}</td><td class="c">${esc(e.pos)}</td><td class="c">${esc(e.no)}</td><td class="c b">${s.c.W}</td><td class="c b">${s.c.O||''}</td>${['MC','UPL','EL','AL','PH'].map(k => e.foreign && F_NOPAY.includes(k) ? '<td class="c na">—</td>' : `<td class="c ${k==='UPL'?'red':'b'}">${s.c[k]||''}</td>`).join('')}<td>${s.off.map(d=>d+'HB').join(', ')}</td><td class="c red">${s.late?hm(s.late):'-'}</td><td class="c b">${s.ot?hm(s.ot):'-'}</td><td>${[s.joined?`MULA KERJA ${e.start.split('-').reverse().join('/')}`:'', s.rem].filter(Boolean).map(esc).join(' · ')}</td>${bank?`<td>${esc(e.bank)}</td><td>${esc(e.acc)}</td>`:''}</tr>`).join('') + `<tr>${'<td>&nbsp;</td>'.repeat(bank?18:16)}</tr>`.repeat(blank);
   const ld = d => `${+d.slice(8)} ${MONTHS_EN[+d.slice(5,7)-1].charAt(0)+MONTHS_EN[+d.slice(5,7)-1].slice(1).toLowerCase()} ${d.slice(0,4)}`;
   const leaves = rows.filter(({s}) => ['UPL','MC','EL','AL'].some(k => s.lv[k].length)).map(({e,s}, i) => { const cols = ['UPL','MC','EL','AL'].map(k => s.lv[k]), n = Math.max(2, ...cols.map(c => c.length));
     return `<div class="lvn">${i+1}. ${esc(e.full)}</div><table class="lvt"><tbody>${Array.from({length:n}, (_, r) => `<tr>${cols.map(c => `<td>${c[r]?ld(c[r]):''}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }).join('');
-  return `<div class="ph"><div><h1>Laporan kehadiran</h1><p>Format PDF kehadiran outlet · ${pill(st)}</p></div><div class="row" style="align-items:end">${periodSel()}<button class="btn" data-act="printRep">Cetak / PDF</button>${can('export')?`<button class="btn dk" data-act="copy">Salin ke Excel</button>`:''}</div></div>
+  return `<div class="ph"><div><h1>Laporan kehadiran</h1><p>Format PDF kehadiran outlet · ${pill(st)}</p></div><div class="row" style="align-items:end">${periodSel()}<button class="btn" data-act="printRep">PDF / Cetak</button>${can('export')?`<button class="btn dk" data-act="xlsxRep">Muat turun Excel</button><button class="btn" data-act="copy">Salin</button>`:''}</div></div>
     ${tabs}${st !== 'sah' ? `<div class="lock">Belum disahkan — angka boleh berubah.</div>` : ''}
     <div class="scroll"><div class="rep" style="min-width:${bank?1180:1000}px"><h2>ATTENDANCE ${MONTHS_EN[m-1]} : OUTLET ${esc(o.name.toUpperCase())}</h2><div class="sub">DATE : ${fmtDate(ds[0])} - ${fmtDate(ds.at(-1))}</div>
       <table><thead><tr><th>BIL</th><th>FULL NAME</th><th>SYSTEM NAME</th><th>POSITION</th><th>ID NO</th><th>WORKING DAYS</th><th>OFFDAY</th><th>MC</th><th>UPL</th><th>EL</th><th>AL</th><th>PH</th><th>OFFDAY ( DATE )</th><th>LATE HOUR</th><th>OT</th><th>REMARKS</th>${bank?'<th>BANK</th><th>NO AKAUN</th>':''}</tr></thead><tbody>${tr}</tbody></table>
       <div class="lv"><span>STAFF UNPAID LEAVE (UPL):</span><span>MEDICAL LEAVE (MC):</span><span>EMERGENCY LEAVE (EL):</span><span>ANNUAL LEAVE (AL):</span></div>${leaves || '<p>Tiada cuti direkod.</p>'}</div></div>
-    <p class="note">${bank ? 'No. akaun dalam prototaip disembunyikan kecuali 4 digit akhir. ' : 'Akaun ini tidak dibenarkan melihat bank & no. akaun. '}Muat turun PDF ada dalam versi live — dalam prototaip, guna "Salin ke Excel".</p>`;
+    <p class="note">— = tidak berkaitan. Pekerja asing tiada MC / EL / AL: kerja dibayar, tidak kerja = UPL (tanpa gaji). ${bank ? '' : 'Akaun ini tidak dibenarkan melihat bank & no. akaun.'}</p>`;
 }
 
 /* ============ Pekerja ============ */
@@ -1148,7 +1159,7 @@ function vSettings(){
 
 function vVersion(){
   return `<div class="ph"><div><h1>Versi</h1><p>Prototaip diuji di sini dahulu. Bila diluluskan, versi yang sama diterbitkan ke app live.</p></div></div>
-  <div class="card vers"><h2 style="font-size:22px">v2.3 — 23 Dis 2026</h2><ul><li>Butang muat semula kini memulakan semula app dari awal (simpan dahulu, ambil versi & data terkini).</li><li>Kehadiran: 3 cara isi — ikut roster (automatik), import fail mesin (bukti sokongan) atau key in manual.</li><li>Semakan sistem vs mesin: lewat (keutamaan), hari kerja tiada punch, punch pada hari off / cuti, kurang jam — betulkan terus (Tidak hadir / Hadir / Off / Tukar ke kerja).</li></ul></div>
+  <div class="card vers"><h2 style="font-size:22px">v2.3 — 23 Dis 2026</h2><ul><li>Bahagian kerja (tiada syif, semua 12 jam): Kebersihan · Cashier · Penyediaan makanan makan di kedai · Penyediaan makanan bungkus · Goreng · Sambal & sayur · Pembantu dapur.</li><li>Roster: senarai nama di bawah kalendar dengan butang hari (Isn–Ahd) — tekan untuk tetapkan hari off tetap, terus isi sebulan. Selebihnya manual di kalendar.</li><li>Laporan kehadiran: butang Muat turun Excel (.xlsx — helaian Kehadiran + Cuti) dan PDF.</li><li>Pekerja asing: tiada MC / EL / AL — tidak kerja dikira UPL (tanpa gaji). Butang kehadiran mereka hanya ✓ / O / UPL / TH / PH.</li><li>Butang muat semula kini memulakan semula app dari awal (simpan dahulu, ambil versi & data terkini).</li><li>Kehadiran: 3 cara isi — ikut roster (automatik), import fail mesin (bukti sokongan) atau key in manual.</li><li>Semakan sistem vs mesin: lewat (keutamaan), hari kerja tiada punch, punch pada hari off / cuti, kurang jam — betulkan terus (Tidak hadir / Hadir / Off / Tukar ke kerja).</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.2 — 23 Dis 2026</h2><ul><li>Pekerja: butang simbol Ubah / Pindah / Resign di setiap baris.</li><li>Gaji: elaun & insentif fleksibel (banyak item, RM tetap, % jualan cawangan, KPI Hub), item bulan ini sahaja, jualan cawangan.</li><li>Roster bentuk kalendar mesra telefon — tiada syif (kerja 12 jam tetap), susun ikut bahagian kerja (Cashier, Hidangan, Pembungkusan, Goreng, Sambal & sayur, Nasi / pembantu, Kebersihan); tetapkan hari off & bahagian sekaligus, cetak kalendar A4. Roster & kehadiran bersambung dua hala. Satu butang tekan-untuk-tukar setiap orang.</li><li>Import mesin: padan ikut nama di mesin (nama pendek) & ingat padanan; rekod ikut outlet; laporan individu penuh dengan outlet bertugas.</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.1 — 23 Dis 2026</h2><ul><li>Nama app & sistem ditukar kepada <b>Artisan Krew (AK)</b>. Daftar akaun sendiri dengan kelulusan atasan; jawatan ikut pejabat / cawangan.</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.0 prototaip — 22 Dis 2026</h2><p class="note" style="margin-top:0">Sistem dalaman diubah ikut "Rangka Sistem HR Ayam Gepuk Artisan". Rupa app kekal.</p><ul>
@@ -1362,8 +1373,7 @@ document.addEventListener('click', ev => {
   if (a === 'slipView') { const e = emp(id); dialog(`<div class="scroll">${slipHtml(S.period, e)}</div>`).style.width = 'min(780px,96vw)'; }
   if (a === 'slipP') { S.slipSel = t.dataset.p; save(); render(); }
   if (a === 'copy' || a === 'copyPay') { const P = S.period, oid = S.outletSel; let lines;
-    if (a === 'copy') { const bank = can('view_bank'); lines = [['BIL','FULL NAME','SYSTEM NAME','POSITION','ID NO','WORKING DAYS','OFFDAY','MC','UPL','EL','AL','PH','OFFDAY (DATE)','LATE HOUR','OT','REMARKS', ...(bank?['BANK','NO AKAUN']:[])]];
-      staffIn(P, oid).forEach((e, i) => { const s = summary(P, e, oid); lines.push([i+1, e.full, e.sys, e.pos, e.no, s.c.W, s.c.O||'', s.c.MC||'', s.c.UPL||'', s.c.EL||'', s.c.AL||'', s.c.PH||'', s.off.map(d=>d+'HB').join(', '), s.late?hm(s.late):'-', s.ot?hm(s.ot):'-', [s.joined?`MULA KERJA ${e.start.split('-').reverse().join('/')}`:'', s.rem].filter(Boolean).join(' · '), ...(bank?[e.bank, e.acc]:[])]); }); }
+    if (a === 'copy') lines = repRows(P, oid);
     else { lines = [['NAMA','ID','KATEGORI','POKOK','ELAUN','OT','UPL','LEWAT','TAMBAHAN','KASAR','KWSP PEKERJA','PERKESO','SIP','POTONGAN LAIN','BERSIH','KWSP MAJIKAN','PERKESO MAJIKAN','SIP MAJIKAN']];
       staffIn(P, oid).filter(e => payOutlet(P,e) === oid).forEach(e => { const p = calcPay(P, e); lines.push([e.sys, e.no, e.foreign?'ASING':'LOKAL', p.basic, p.allow, p.ot, p.upl, p.late, p.adj.add||0, p.gross, p.epfEe, p.socsoEe, p.eisEe, p.other, p.net, p.epfEr, p.socsoEr, p.eisEr]); }); }
     navigator.clipboard.writeText(lines.map(l => l.join('\t')).join('\n')).then(() => toast('Disalin — tampal dalam Excel / Google Sheets'), () => toast('Pelayar tidak benarkan salin')); }
@@ -2030,9 +2040,8 @@ function vRoster(){
     <div class="leg">${S.shifts.map(x => `<span style="background:${x.color};color:#1f2937">${x.id} ${esc(x.name)}</span>`).join('')}<span class="k-O">Off</span><span class="k-AL">Cuti</span><span class="k-PH">PH</span></div>
     <div class="calw"><div class="calh">${['Isn','Sel','Rab','Kha','Jum','Sab','Ahd'].map(x => `<span>${x}</span>`).join('')}</div><div class="cal">${cells}</div></div>
     <p class="note" style="margin:8px 2px 0">${edit ? 'Tekan tarikh untuk tetapkan siapa kerja / off dan bahagian masing-masing. Guna "Tetapkan hari off & bahagian" untuk isi sebulan sekaligus.' : 'Tekan tarikh untuk lihat siapa bertugas.'}</p>
-    <div class="ios-h">Ringkasan pekerja</div><div class="ios-list">${staff.map(e => { const r = rosterOf(M, e.id); let work = 0, mins = 0, off = 0; ds.forEach(d => { const k = rCode(M, e, d, oid); if (shift(k)) { work++; mins += shiftMins(k); } if (k === 'O') off++; });
-      const pat = e.rPat ? `Off ${e.rPat.off.map(i => WD[i]).join(', ') || '—'} · bahagian ${esc(shift(e.rPat.shift)?.name || '—')}` : 'Tiada corak tetap';
-      return `<div class="ios-row plain" style="cursor:default;min-height:48px;padding:8px 14px"><span class="tx"><b style="font-weight:600">${esc(e.sys)}</b><small>${pat}</small></span><span class="val"><b style="color:var(--ink)">${work}</b> hari · ${off} off · ${Math.round(mins/60)}j</span></div>`; }).join('') || '<div class="ios-row plain">Tiada pekerja.</div>'}</div>`;
+    <div class="ios-h">Hari off tetap — tekan hari (hitam = off), terus diisi sebulan</div><div class="ios-list offl">${staff.map(e => offRow(M, e, oid, edit)).join('') || '<div class="ios-row plain">Tiada pekerja.</div>'}</div>
+    <p class="note" style="margin:6px 2px 0">Hari lain diubah manual di kalendar (tekan tarikh). Cuti diluluskan & cuti umum tidak disentuh.</p>`;
 }
 function rosterDaySheet(d){
   const M = d.slice(0, 7), oid = S.outletSel, staff = staffInMonth(M, oid).filter(e => rCode(M, e, d, oid) !== null), edit = can('roster_edit') && (app() !== 'staff');
@@ -2137,7 +2146,7 @@ document.addEventListener('click', ev => {
     save(); t.parentElement.innerHTML = rBtns(e.id, d, r[d]); return; }
   if (t.dataset.act === 'rCyc') { const L = rCycList(), M = d.slice(0,7), r = rosterOf(M, e.id), cur = r[d] || '', nx = L[(L.indexOf(cur) + 1) % L.length];
     if (nx) r[d] = nx; else delete r[d]; save(); t.outerHTML = rCycBtn(e.id, d, nx); return; }
-  const P = periodOf(d) || S.period, cur = attCode(P, e, d) || 'W', nx = ATT_CYC[(ATT_CYC.indexOf(cur) + 1) % ATT_CYC.length];
+  const P = periodOf(d) || S.period, cur = attCode(P, e, d) || 'W', CY = e.foreign ? ATT_CYC_F : ATT_CYC, nx = CY[(CY.indexOf(cur) + 1) % CY.length];
   setAtt(e, d, nx); save(); t.className = `cyc k-${nx}`; t.textContent = attLbl(nx); t.setAttribute('aria-label', `${e.sys}: ${attLbl(nx)} — tekan untuk tukar`);
 }, true);
 
@@ -2189,6 +2198,79 @@ document.addEventListener('click', ev => {
   else setAtt(e, d, c);
   logAct(`semakan mesin: ${e.sys} ${dShort(d)} → ${c === 'HADIR' ? 'hadir (disahkan)' : attLbl(c)}`); save();
   const row = t.closest('.ios-row'); row.style.opacity = '.45'; row.querySelectorAll('button').forEach(b => b.remove()); row.insertAdjacentHTML('beforeend', `<span class="val" style="color:#2e9e4f">✓ ${c === 'HADIR' ? 'Hadir' : attLbl(c)}</span>`);
+}, true);
+
+
+/* ---------- Laporan kehadiran: baris & muat turun Excel ---------- */
+function repRows(P, oid){
+  const bank = can('view_bank'), L = [['BIL','FULL NAME','SYSTEM NAME','POSITION','ID NO','KATEGORI','WORKING DAYS','OFFDAY','MC','UPL','EL','AL','PH','OFFDAY (DATE)','LATE HOUR','OT','REMARKS', ...(bank?['BANK','NO AKAUN']:[])]];
+  staffIn(P, oid).forEach((e, i) => { const s = summary(P, e, oid), v = k => e.foreign && F_NOPAY.includes(k) ? '—' : (s.c[k] || '');
+    L.push([i+1, e.full, e.sys, e.pos, e.no, e.foreign ? 'ASING' : 'LOKAL', s.c.W, s.c.O||'', v('MC'), s.c.UPL||'', v('EL'), v('AL'), s.c.PH||'', s.off.map(d=>d+'HB').join(', '), s.late?hm(s.late):'-', s.ot?hm(s.ot):'-', [s.joined?`MULA KERJA ${e.start.split('-').reverse().join('/')}`:'', s.rem].filter(Boolean).join(' · '), ...(bank?[e.bank, String(e.acc||'')]:[])]); });
+  return L;
+}
+let XLSX_P = null;
+const loadXlsx = () => XLSX_P ||= new Promise((ok, no) => { if (window.XLSX) return ok(window.XLSX); const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; sc.onload = () => ok(window.XLSX); sc.onerror = () => { XLSX_P = null; no(); }; document.head.appendChild(sc); });
+async function saveFile(name, data, type){
+  try { const dn = window.claude?.use ? await window.claude.use('downloads') : null;
+    if (dn) { try { await dn.save({filename: name, data}); return true; } catch (er) { if (er?.code === 'declined') return false; if (er?.code === 'rate_limited') { toast('Tunggu sebentar, kemudian cuba lagi'); return false; } } } } catch {}
+  dlBlob(name, new Blob([data], {type})); return true;
+}
+function dlBlob(name, blob){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+async function xlsxRep(){
+  const P = S.period, oid = S.outletSel, o = outlet(oid), ds = days(P), m = +P.slice(5), rows = repRows(P, oid);
+  const title = `ATTENDANCE ${MONTHS_EN[m-1]} : OUTLET ${o.name.toUpperCase()}`, sub = `DATE : ${fmtDate(ds[0])} - ${fmtDate(ds.at(-1))}`, st = stOf(P, oid).st === 'sah' ? 'DISAHKAN' : 'BELUM DISAHKAN';
+  const lv = [['BIL','FULL NAME','JENIS','TARIKH']]; let n = 0;
+  staffIn(P, oid).forEach(e => { const s = summary(P, e, oid), ks = ['UPL','MC','EL','AL','PH','TH'].filter(k => s.lv[k]?.length); if (!ks.length) return; n++;
+    ks.forEach(k => s.lv[k].forEach(d => lv.push([n, e.full, k, fmtDate(d)]))); });
+  const fname = `Kehadiran ${o.name} ${P}`.replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_');
+  toast('Menyediakan fail Excel…');
+  try {
+    const X = await loadXlsx(), wb = X.utils.book_new();
+    const ws = X.utils.aoa_to_sheet([[title], [sub + '   ·   ' + st], [], ...rows]);
+    ws['!merges'] = [{s:{r:0,c:0}, e:{r:0,c:rows[0].length-1}}, {s:{r:1,c:0}, e:{r:1,c:rows[0].length-1}}];
+    ws['!cols'] = rows[0].map((h, i) => ({wch: Math.min(40, Math.max(String(h).length + 2, ...rows.map(r => String(r[i] ?? '').length + 1)))}));
+    X.utils.book_append_sheet(wb, ws, 'Kehadiran');
+    const w2 = X.utils.aoa_to_sheet([['SENARAI CUTI — ' + o.name.toUpperCase() + ' ' + MONTHS_EN[m-1] + ' ' + P.slice(0,4)], [], ...(lv.length > 1 ? lv : [['Tiada cuti direkod']])]);
+    w2['!cols'] = [{wch:5},{wch:36},{wch:8},{wch:14}];
+    X.utils.book_append_sheet(wb, w2, 'Cuti');
+    if (await saveFile(fname + '.xlsx', new Uint8Array(X.write(wb, {bookType:'xlsx', type:'array'})), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) toast('Excel dimuat turun');
+  } catch {
+    const csv = [[title], [sub], [], ...rows].map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    await saveFile(fname + '.csv', '\ufeff' + csv, 'text/csv'); toast('Dimuat turun sebagai CSV (buka dengan Excel)');
+  }
+  logAct(`muat turun laporan kehadiran ${o.name} ${P}`); save();
+}
+document.addEventListener('click', ev => { if (!ev.target.closest('[data-act=xlsxRep]')) return; ev.v2done = true; xlsxRep(); }, true);
+
+
+/* ---------- Roster: hari off tetap ikut nama ---------- */
+const WD_ORDER = [1,2,3,4,5,6,0];
+function offDaysOf(M, e, oid){
+  if (e.rPat?.off) return e.rPat.off;
+  const by = {}; monthDays(M).forEach(d => { const k = rCode(M, e, d, oid); if (k === null) return; const w = new Date(d + 'T00:00').getDay(); (by[w] ||= []).push(k); });
+  return Object.entries(by).filter(([, ks]) => ks.length && ks.every(k => k === 'O')).map(([w]) => +w);
+}
+function offRow(M, e, oid, edit){
+  let work = 0, off = 0; monthDays(M).forEach(d => { const k = rCode(M, e, d, oid); if (shift(k)) work++; if (k === 'O') off++; });
+  const sel = offDaysOf(M, e, oid);
+  return `<div class="ios-row plain offr" data-row="${e.id}"><span class="tx"><b style="font-weight:600">${esc(e.sys)}</b><small>${esc(e.pos || '')} · ${work} kerja · ${off} off</small></span>
+    <span class="offd">${WD_ORDER.map(i => `<button class="wd ${sel.includes(i) ? 'on' : ''}" ${edit ? `data-act="rOffD" data-e="${e.id}" data-i="${i}"` : 'disabled'} aria-pressed="${sel.includes(i)}" aria-label="${esc(e.sys)} off hari ${WD[i]}">${WD[i]}</button>`).join('')}</span></div>`;
+}
+function applyOffDay(M, e, oid, oldOff, newOff){
+  const r = rosterOf(M, e.id), st = shift(e.rPat?.shift) ? e.rPat.shift : (S.shifts[0]?.id || 'K');
+  monthDays(M).forEach(d => { if (rCode(M, e, d, oid) === null) return; const cur = r[d], w = new Date(d + 'T00:00').getDay();
+    if (cur === 'AL' || cur === 'PH' || S.leaves.some(l => l.emp === e.id && l.status === 'approved' && l.from <= d && l.to >= d)) return;
+    if (newOff.includes(w)) r[d] = 'O';
+    else if (!cur || (cur === 'O' && oldOff.includes(w))) r[d] = hol(d) && !cur ? 'PH' : st; });
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=rOffD]'); if (!t) return; ev.v2done = true;
+  const e = emp(t.dataset.e), i = +t.dataset.i, M = S.rosterMonth, oid = S.outletSel, old = [...offDaysOf(M, e, oid)];
+  const nw = old.includes(i) ? old.filter(x => x !== i) : [...old, i];
+  e.rPat = {...(e.rPat || {shift: S.shifts[0]?.id || 'K'}), off: nw};
+  applyOffDay(M, e, oid, old, nw);
+  logAct(`hari off tetap ${e.sys}: ${WD_ORDER.filter(x => nw.includes(x)).map(x => WD[x]).join(', ') || 'tiada'}`); save();
+  const y = scrollY; render(); scrollTo(0, y);
 }, true);
 
 /* ============ Mula ============ */
