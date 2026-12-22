@@ -2,7 +2,7 @@
 const sb = window.supabase.createClient('__SB_URL__', '__SB_KEY__', {auth: {persistSession: true, storageKey: 'ap-auth'}});
 const apMail = u => `${String(u).toLowerCase()}@__SB_DOMAIN__`;
 let AP_VIEW = '', AP_WAIT = null, AP_OUTS = [], AP_EMPTY = false, AP_BOOTED = false, AP_READY = false, apSub = null, apQ = Promise.resolve(), apErrShown = 0;
-const AP_OBJ = {att:2, pay:2, roster:2, status:1, payStatus:1, rosterSt:1, kpi:1, notes:1, roles:1};
+const AP_OBJ = {att:2, pay:2, sales:2, roster:2, status:1, payStatus:1, rosterSt:1, kpi:1, notes:1, roles:1};
 const AP_ARR = ['employees','users','outlets','leaves','transfers','acting'];
 const AP_WHOLE = ['holidays','shifts','rates','items','cfg','company'];
 const AP_KEYS = [...Object.keys(AP_OBJ), ...AP_ARR, ...AP_WHOLE, 'log'];
@@ -11,7 +11,7 @@ let apSnap = {}, apLogSeen = new WeakSet(), apImgSeen = {};
 
 function apBlank(){
   const b = seed();
-  Object.assign(b, {outlets:[], employees:[], users:[], att:{}, status:{}, pay:{}, payStatus:{}, leaves:[], transfers:[], roster:{}, rosterSt:{}, kpi:{}, log:[], notes:{}, acting:[], imgs:{}, me:null, docSeed:1, company:{name:'', docs:{}}});
+  Object.assign(b, {outlets:[], employees:[], users:[], sales:{}, att:{}, status:{}, pay:{}, payStatus:{}, leaves:[], transfers:[], roster:{}, rosterSt:{}, kpi:{}, log:[], notes:{}, acting:[], imgs:{}, me:null, docSeed:1, company:{name:'', docs:{}}});
   b.rosterMonth = TODAY.slice(0,7); b.period = periodOfBlank(b);
   try { Object.assign(b, JSON.parse(localStorage.getItem('ap-ui') || '{}')); } catch {}
   return b;
@@ -46,11 +46,12 @@ function apSave(){
 async function apLoad(withImgs){
   const st = await sb.rpc('ap_get_state'); if (st.error) throw st.error;
   const b = seed(), d = st.data || {};
-  AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes'].includes(k) ? {} : b[k]); });
+  AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes','sales'].includes(k) ? {} : b[k]); });
   S.company ||= {name:'', docs:{}};
   const rq = await sb.rpc('ap_list_requests'); S.regs = rq.error ? [] : (rq.data || []);
   if (withImgs) { const im = await sb.rpc('ap_get_imgs'); if (!im.error) S.imgs = im.data || {}; }
   apTake();
+  if (migrateStations()) apSync();
 }
 const apBusy = () => !!document.querySelector('dialog[open]') || ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) || !!document.getElementById('printv');
 let apDefer = false;
@@ -70,7 +71,7 @@ async function apAfterAuth(user){
     m = {uid: c.data}; }
   AP_WAIT = null; AP_VIEW = '';
   try { await apLoad(true); } catch (err) { toast('Data tidak dapat dimuatkan: ' + (err.message || err)); return; }
-  S.me = m.uid; AP_READY = true;
+  S.me = m.uid; AP_READY = true; apSync();
   if (!me()) { await apLogout(); return toast('Akaun anda tiada dalam senarai pengguna'); }
   apSubscribe(); history.replaceState(null, '', location.pathname); lastRoute = null; render(); scrollTo(0,0); toast(`Hai ${me().name} · ${role().name}`);
 }
