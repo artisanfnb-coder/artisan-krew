@@ -202,3 +202,14 @@ document.addEventListener('click', async ev => { const t = ev.target.closest('[d
   if (a === 'apRegNo') { ev.v2done = true; const r = (S.regs || []).find(x => x.id === t.dataset.id); if (!r) return;
     dialog(`<h2>Tolak pendaftaran</h2><p class="note" style="margin:0">${esc(r.name)} @${esc(r.username)}</p><label class="f">Sebab<input name="note" required placeholder="cth: bukan pekerja outlet ini"></label>`, fd => { apDecideRpc({p_id: r.id, p_ok: false, p_role: null, p_emp: null, p_note: String(fd.get('note'))}, 'Pendaftaran ditolak'); }, 'Tolak'); }
 }, true);
+
+/* Butang muat semula: simpan dahulu, kemudian mulakan semula app dari awal (versi & data terkini) */
+document.addEventListener('click', async ev => {
+  const t = ev.target.closest('[data-act=refresh]'); if (!t) return;
+  ev.stopImmediatePropagation(); ev.preventDefault(); ev.v2done = true;
+  t.disabled = true; t.querySelector('svg')?.animate([{transform:'rotate(0)'},{transform:'rotate(360deg)'}], {duration:700, iterations:Infinity});
+  toast('Memulakan semula…');
+  try { apSync(); await Promise.race([apQ, new Promise(r => setTimeout(r, 4000))]); } catch {}
+  try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch {}
+  location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+}, true);
