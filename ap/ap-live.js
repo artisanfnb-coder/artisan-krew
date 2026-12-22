@@ -143,7 +143,7 @@ const apRoleOpts = out => AP_REG_ROLES.filter(([k]) => (out ? AP_OUTLET_ROLES : 
 document.addEventListener('change', ev => { const t = ev.target; if (t.name === 'outlet' && t.closest('#apRegF')) { const r = t.form.querySelector('[name=role]'); r.innerHTML = apRoleOpts(t.value); } });
 function apRegHtml(){
   return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="" style="height:90px"><h1>DAFTAR AKAUN</h1><p>Akaun aktif selepas diluluskan oleh atasan anda</p></div>
-    <form id="apRegF" style="display:grid;gap:12px"><div class="fields"><label>Nama penuh<input name="name" required autocomplete="name"></label><label>No. telefon<input name="phone" inputmode="tel" required></label>
+    <form id="apRegF" style="display:grid;gap:12px"><div class="fields"><label>Nama penuh<input name="name" required autocomplete="name"></label><label>No. IC / pasport<input name="ic" required autocapitalize="characters" placeholder="cth: 900101-05-1234 atau X1234567"></label><label>No. telefon<input name="phone" inputmode="tel" required></label>
     <label>Outlet<select name="outlet"><option value="">— Pejabat / tiada outlet —</option>${AP_OUTS.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select></label>
     <label>Jawatan<select name="role">${apRoleOpts('')}</select></label>
     <label>Nama pengguna<input name="user" required pattern="[a-z0-9._\\-]{3,30}" autocapitalize="none" placeholder="huruf kecil, cth: ali.abu"></label><label>Kata laluan (min. 6 aksara)<input name="pw" type="password" minlength="6" required autocomplete="new-password"></label></div>
@@ -153,6 +153,7 @@ function apWaitHtml(){
   const r = AP_WAIT, rl = (AP_REG_ROLES.find(x => x[0] === r.role) || [, r.role])[1], rej = r.status === 'rejected';
   return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="" style="height:90px"><h1>${rej ? 'PENDAFTARAN DITOLAK' : 'MENUNGGU KELULUSAN'}</h1></div>
     <div class="ios-list"><div class="ios-row plain" style="cursor:default"><span class="tx">${esc(r.name)}<small>@${esc(r.username)} · ${esc(rl)}${r.outlet ? ' · ' + esc((AP_OUTS.find(o => o.id === r.outlet) || {}).name || '') : ''}</small></span></div></div>
+    ${r.emp && !rej ? `<p class="note" style="margin:0;color:#2e9e4f"><b>✓ Rekod pekerja anda dijumpai</b> — ${esc(r.emp_name || '')}. Maklumat akan disegerak sebaik diluluskan.</p>` : ''}
     <p class="note" style="margin:0">${rej ? `Ditolak oleh ${esc(r.by_name || 'atasan')}${r.note ? ` — ${esc(r.note)}` : ''}. Anda boleh daftar semula dengan maklumat yang betul.` : `Pendaftaran dihantar ${esc(String(r.created_at).slice(0,10).split('-').reverse().join('.'))}. Perlu diluluskan oleh <b>${AP_WHO[r.role] || 'atasan'}</b>. Halaman ini dikemas kini sendiri.`}</p>
     <div style="display:grid;gap:8px">${rej ? '<button class="btn pri go" data-act="apReg">Daftar semula</button>' : '<button class="btn pri go" data-act="apRecheck">Semak status</button>'}<button class="btn obtn" data-act="apOut">Log keluar</button></div></div></div></div>`;
 }
@@ -168,7 +169,7 @@ async function apRegister(f){
       if (s2.error && /registered|exists/i.test(s2.error.message)) { s2 = await sb.auth.signInWithPassword({email: apMail(user), password: pw}); if (s2.error) return toast('Nama pengguna sudah digunakan'); }
       else if (s2.error) return toast(/least|6/.test(s2.error.message) ? 'Kata laluan sekurang-kurangnya 6 aksara' : s2.error.message);
       if (!s2.data.session) return toast('Akaun dicipta tetapi belum aktif — matikan "Confirm email" dalam Supabase Auth.'); }
-    const r = await sb.rpc('ap_register', {p_username: user, p_name: String(fd.get('name')).trim(), p_phone: String(fd.get('phone')).trim(), p_outlet: String(fd.get('outlet')), p_role: String(fd.get('role'))});
+    const r = await sb.rpc('ap_register', {p_username: user, p_name: String(fd.get('name')).trim(), p_phone: String(fd.get('phone')).trim(), p_outlet: String(fd.get('outlet')), p_role: String(fd.get('role')), p_ic: String(fd.get('ic')).trim()});
     if (r.error) return toast(r.error.message);
     AP_WAIT = (await sb.rpc('ap_my_request')).data; AP_VIEW = 'wait'; render(); toast('Pendaftaran dihantar — tunggu kelulusan');
   } finally { apBtn(f, false); }
@@ -177,17 +178,17 @@ setInterval(async () => { if (AP_VIEW === 'wait' && document.visibilityState ===
 function apRegSection(){
   const R = S.regs || []; if (!R.length) return '';
   return `<section class="card"><h2 style="font-size:22px">Pendaftaran akaun</h2><p class="note" style="margin-top:0">Staf & Pembantu SV: diluluskan Supervisor outlet. Supervisor: Manager. Manager & Akauntan: Pemilik.</p>
-    ${R.map(r => `<div class="ap"><div><b>${esc(r.name)}</b> <span class="mut">@${esc(r.username)}</span><div>${esc((AP_REG_ROLES.find(x => x[0] === r.role) || [, r.role])[1])} · ${esc(outlet(r.outlet)?.name || 'Pejabat')} · ${esc(r.phone || '')}</div><div class="note">Didaftar ${esc(String(r.created_at).slice(0,10).split('-').reverse().join('.'))}</div></div>
+    ${R.map(r => `<div class="ap"><div><b>${esc(r.name)}</b> <span class="mut">@${esc(r.username)}</span><div>${esc((AP_REG_ROLES.find(x => x[0] === r.role) || [, r.role])[1])} · ${esc(outlet(r.outlet)?.name || 'Pejabat')} · ${esc(r.phone || '')}</div>${r.emp ? `<div style="color:#2e9e4f;font-size:13px">✓ Padan rekod pekerja: ${esc(r.emp_name || '')}</div>` : '<div class="note">Tiada rekod pekerja sepadan dengan IC</div>'}<div class="note">Didaftar ${esc(String(r.created_at).slice(0,10).split('-').reverse().join('.'))}</div></div>
     <div class="row"><button class="btn sm" data-act="apRegNo" data-id="${r.id}">Tolak</button><button class="btn sm pri" data-act="apRegOk" data-id="${r.id}">Lulus</button></div></div>`).join('')}</section>`;
 }
 function vApprovals(){ const n = (S.regs || []).length; let h = vApprovalsBase().replace('<div style="display:grid;gap:16px">', '<div style="display:grid;gap:16px">' + apRegSection()); if (n) h = h.replace(/<h1>(?:(\d+) menunggu anda|Tiada permohonan menunggu)<\/h1>/, (m, x) => `<h1>${(+x || 0) + n} menunggu anda</h1>`); return h; }
 async function apDecideRpc(args, msg){ await apQ; const x = await sb.rpc('ap_decide_request', args); if (x.error) return toast(x.error.message); await apLoad(true); render(); toast(msg); }
 function apDecide(r){
   const L = LVL(), roles = Object.entries(S.roles).filter(([k, x]) => k !== 'owner' && ((x.lvl ?? 1) < L || L >= 5));
-  const emps = S.employees.filter(e => e.active && !S.users.some(u => u.emp === e.id) && (!r.outlet || curOutlet(e) === r.outlet));
+  const emps = S.employees.filter(e => e.active && !S.users.some(u => u.emp === e.id) && (e.id === r.emp || !r.outlet || curOutlet(e) === r.outlet));
   dialog(`<h2>Lulus pendaftaran</h2><p class="note" style="margin:0"><b>${esc(r.name)}</b> @${esc(r.username)} · ${esc(outlet(r.outlet)?.name || 'Pejabat')}</p>
     <label class="f">Peranan<select name="role">${roles.map(([k, x]) => `<option value="${k}" ${k === r.role ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-    <label class="f">Rekod pekerja<select name="emp"><option value="new">Cipta rekod pekerja baharu</option>${emps.map(e => `<option value="${e.id}">${esc(e.sys)} · ${esc(e.pos)}</option>`).join('')}${['manager','area','akaun'].includes(r.role) ? '<option value="">Tiada (pejabat)</option>' : ''}</select></label>
+    <label class="f">Rekod pekerja<select name="emp"><option value="new" ${r.emp ? '' : 'selected'}>Cipta rekod pekerja baharu</option>${emps.map(e => `<option value="${e.id}" ${e.id === r.emp ? 'selected' : ''}>${esc(e.sys)} · ${esc(e.pos)}</option>`).join('')}${['manager','area','akaun'].includes(r.role) ? '<option value="">Tiada (pejabat)</option>' : ''}</select></label>
     <p class="note" style="margin:0">Rekod baharu bermula sebagai Percubaan — lengkapkan IC, bank & gaji di Dokumen.</p>`, fd => { apDecideRpc({p_id: r.id, p_ok: true, p_role: String(fd.get('role')), p_emp: String(fd.get('emp')), p_note: null}, `${r.name} diluluskan — boleh log masuk sekarang`); }, 'Lulus');
 }
 document.addEventListener('submit', ev => { const f = ev.target; if (f.id === 'apRegF') { ev.preventDefault(); ev.v2done = true; apRegister(f); } }, true);

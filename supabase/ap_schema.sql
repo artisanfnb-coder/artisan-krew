@@ -301,21 +301,37 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select jsonb_agg(jsonb_build_object('id', x->'id', 'name', x->'name')) from public.ap_state s, jsonb_array_elements(s.value) x where s.key = 'outlets'), '[]');
 $$;
 
-create or replace function public.ap_register(p_username text, p_name text, p_phone text, p_outlet text, p_role text) returns void
+alter table public.ap_requests add column if not exists ic text;
+alter table public.ap_requests add column if not exists emp text;
+alter table public.ap_requests add column if not exists emp_name text;
+drop function if exists public.ap_register(text, text, text, text, text);
+create or replace function public.ap_norm_ic(p text) returns text language sql immutable as $$ select upper(regexp_replace(coalesce(p, ''), '[^A-Za-z0-9]', '', 'g')) $$;
+create or replace function public.ap_register(p_username text, p_name text, p_phone text, p_outlet text, p_role text, p_ic text default null) returns void
 language plpgsql security definer set search_path = public as $$
-declare u text := lower(trim(p_username));
+declare u text := lower(trim(p_username)); e jsonb; v_outlet text := nullif(p_outlet, ''); v_role text := p_role; v_emp text; v_ename text;
 begin
   if auth.uid() is null then raise exception 'Belum log masuk'; end if;
   if exists (select 1 from public.ap_members where user_id = auth.uid()) then raise exception 'Akaun ini sudah aktif'; end if;
   if u !~ '^[a-z0-9._-]{3,30}$' then raise exception 'Nama pengguna: 3–30 huruf kecil / nombor'; end if;
   if coalesce(trim(p_name), '') = '' then raise exception 'Isi nama penuh'; end if;
-  if p_role not in ('staff','asv','sv','manager','area','akaun') then raise exception 'Jawatan tidak sah'; end if;
-  if nullif(p_outlet, '') is null and p_role not in ('manager','area','akaun') then raise exception 'Pejabat: pilih Manager, Area manager atau Akauntan / HR'; end if;
-  if nullif(p_outlet, '') is not null and p_role not in ('staff','asv','sv') then raise exception 'Cawangan: pilih Staf, Pembantu SV atau Supervisor'; end if;
+  -- Kenal pasti rekod pekerja sedia ada ikut No. IC / pasport → outlet & jawatan ikut rekod
+  if length(public.ap_norm_ic(p_ic)) >= 5 then
+    select x into e from public.ap_state s, jsonb_array_elements(s.value) x
+     where s.key = 'employees' and coalesce((x->>'active')::boolean, true) and public.ap_norm_ic(x->>'ic') = public.ap_norm_ic(p_ic) limit 1;
+    if e is not null then
+      if exists (select 1 from public.ap_state s, jsonb_array_elements(s.value) y where s.key = 'users' and y->>'emp' = e->>'id') then raise exception 'Rekod pekerja ini sudah ada akaun — log masuk, atau minta set semula log masuk'; end if;
+      v_emp := e->>'id'; v_ename := e->>'full';
+      v_outlet := coalesce((select h->>'outlet' from jsonb_array_elements(e->'hist') h order by h->>'from' desc limit 1), v_outlet);
+      v_role := case when upper(e->>'pos') like 'ASST%' or upper(e->>'pos') like '%PEMBANTU%' then 'asv' when upper(e->>'pos') like '%SUPERVISOR%' then 'sv' when upper(e->>'pos') like '%AREA%' then 'area' when upper(e->>'pos') like '%MANAGER%' then 'manager' when upper(e->>'pos') like '%AKAUN%' then 'akaun' else 'staff' end;
+    end if;
+  end if;
+  if v_role not in ('staff','asv','sv','manager','area','akaun') then raise exception 'Jawatan tidak sah'; end if;
+  if v_outlet is null and v_role not in ('manager','area','akaun') then raise exception 'Pejabat: pilih Manager, Area manager atau Akauntan / HR'; end if;
+  if v_outlet is not null and v_role not in ('staff','asv','sv') then raise exception 'Cawangan: pilih Staf, Pembantu SV atau Supervisor'; end if;
   if public.ap_lookup(u) is not null or exists (select 1 from public.ap_requests where username = u and user_id <> auth.uid() and status = 'pending') then raise exception 'Nama pengguna sudah digunakan'; end if;
-  insert into public.ap_requests(user_id, username, name, phone, outlet, role) values (auth.uid(), u, trim(p_name), p_phone, nullif(p_outlet, ''), p_role)
+  insert into public.ap_requests(user_id, username, name, phone, outlet, role, ic, emp, emp_name) values (auth.uid(), u, trim(p_name), p_phone, v_outlet, v_role, p_ic, v_emp, v_ename)
     on conflict (user_id) do update set username = excluded.username, name = excluded.name, phone = excluded.phone, outlet = excluded.outlet, role = excluded.role,
-      status = 'pending', note = null, by_name = null, decided_at = null, created_at = now();
+      ic = excluded.ic, emp = excluded.emp, emp_name = excluded.emp_name, status = 'pending', note = null, by_name = null, decided_at = null, created_at = now();
 end $$;
 
 create or replace function public.ap_my_request() returns jsonb
@@ -361,7 +377,7 @@ begin
   end if;
   if public.ap_lookup(r.username) is not null then raise exception 'Nama pengguna sudah digunakan'; end if;
   nu := 'u' || substr(md5(random()::text), 1, 8);
-  ne := nullif(p_emp, '');
+  ne := coalesce(nullif(p_emp, ''), r.emp);
   if ne = 'new' then
     ne := 'e' || substr(md5(random()::text), 1, 8);
     insert into public.ap_state(key, value) values ('employees', '[]') on conflict (key) do nothing;
@@ -380,6 +396,6 @@ begin
   update public.ap_state set value = jsonb_build_array(jsonb_build_object('t', 'lulus pendaftaran ' || r.name || ' (' || rl || ')', 'by', me_name, 'at', to_char(now() at time zone 'Asia/Kuala_Lumpur', 'DD/MM/YYYY, HH24:MI'))) || value where key = 'log';
 end $$;
 
-revoke execute on function public.ap_role_lvl, public.ap_can_decide, public.ap_register, public.ap_my_request, public.ap_list_requests, public.ap_decide_request from public, anon;
+revoke execute on function public.ap_role_lvl, public.ap_can_decide, public.ap_register(text,text,text,text,text,text), public.ap_my_request, public.ap_list_requests, public.ap_decide_request from public, anon;
 grant execute on function public.ap_register, public.ap_my_request, public.ap_list_requests, public.ap_decide_request to authenticated;
 grant execute on function public.ap_public_outlets to anon, authenticated;

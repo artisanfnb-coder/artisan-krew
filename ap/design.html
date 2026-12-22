@@ -545,7 +545,7 @@ function parseHM(s){
   return /^\d+$/.test(s) ? +s : NaN;
 }
 const periodLabel = P => { const [y,m] = P.split('-').map(Number); return `${MONTHS[m-1]} ${y}`; };
-const fmtDate = d => `${pad(d.slice(8))}.${d.slice(5,7)}.${d.slice(0,4)}`;
+const fmtDate = d => !d ? '—' : `${pad(d.slice(8))}.${d.slice(5,7)}.${d.slice(0,4)}`;
 const dShort = d => `${+d.slice(8)} ${MONTHS[+d.slice(5,7)-1].slice(0,3)}`;
 const ST = {draf:['st-draf','Draf'], hantar:['st-hantar','Dihantar untuk semakan'], sah:['st-sah','Dikunci manager'], semak:['st-hantar','Disemak'], mgr:['st-hantar','Lulus manager — tunggu pemilik'], lulus:['st-sah','Diluluskan — slip dikeluarkan'], bayar:['st-sah','Dibayar'], terbit:['st-sah','Diterbitkan'], pending:['st-hantar','Menunggu'], approved:['st-sah','Lulus'], rejected:['st-draf','Ditolak']};
 const pill = st => `<span class="pill ${ST[st][0]}">${ST[st][1]}</span>`;
@@ -1612,9 +1612,9 @@ const vLog = () => `<section class="card"><h2 style="font-size:22px;margin-botto
 /* ---------- Cuti ---------- */
 const LT = {AL:'Cuti tahunan', MC:'Cuti sakit', HOS:'Cuti hospital', EL:'Cuti kecemasan', UPL:'Cuti tanpa gaji', MAT:'Cuti bersalin', PAT:'Cuti paterniti'};
 const LCODE = t => ['HOS','MAT','PAT'].includes(t) ? 'CK' : t;
-const yrsOf = e => (Date.parse(TODAY) - Date.parse(e.start)) / 31557600000;
+const yrsOf = e => e.start ? (Date.parse(TODAY) - Date.parse(e.start)) / 31557600000 : 0;
 function alInfo(e, year = +TODAY.slice(0,4)){
-  const yrs = (Date.parse(`${year}-12-31`) - Date.parse(e.start)) / 31557600000, rate = yrs < 2 ? 8 : yrs < 5 ? 12 : 16;
+  const yrs = e.start ? (Date.parse(`${year}-12-31`) - Date.parse(e.start)) / 31557600000 : 0, rate = yrs < 2 ? 8 : yrs < 5 ? 12 : 16;
   const from = e.start > `${year}-01-01` ? e.start : `${year}-01-01`, to = TODAY < `${year}-12-31` ? TODAY : `${year}-12-31`;
   const months = Math.max(0, (Date.parse(to) - Date.parse(from)) / (30.4375*864e5)), accrued = Math.floor(rate * Math.min(12, months) / 12);
   let used = 0, mc = 0; Object.values(S.att).forEach(p => { const r = p[e.id]; if (r) Object.entries(r.d).forEach(([d, k]) => { if (!d.startsWith(String(year))) return; if (k === 'AL' || k === 'EL') used++; if (k === 'MC') mc++; }); });
@@ -1764,8 +1764,9 @@ function alertsFor(){
     if (e.status === 'Notis' && e.endDate && daysTo(e.endDate) <= 7) add('amber', `${e.sys} hari terakhir ${fmtDate(e.endDate)}`, 'Sediakan gaji akhir & pulangkan barang syarikat', 'pekerja');
     if (e.bankPending && L >= 3) add('amber', `Tukar bank ${e.sys} perlu disahkan`, `${e.bankPending.bank} · oleh ${e.bankPending.by}`, 'kelulusan');
     if (Pt) { const s = summary(Pt, e); if (s.ot / 60 > R.otWarn) add('amber', `OT ${e.sys} ${Math.round(s.ot/60)} jam`, `Had ${R.otMax} jam sebulan`, 'kehadiran'); }
-    if ((can('payroll') || LVL() >= 4) && (e.basic || 0) < R.minWage && (e.payType || 'Bulanan') === 'Bulanan') add('red', `Gaji pokok ${e.sys} bawah minimum`, `${rm(e.basic)} < ${rm(R.minWage)}`, 'pekerja');
+    if ((can('payroll') || LVL() >= 4) && (e.basic || 0) > 0 && (e.basic || 0) < R.minWage && (e.payType || 'Bulanan') === 'Bulanan') add('red', `Gaji pokok ${e.sys} bawah minimum`, `${rm(e.basic)} < ${rm(R.minWage)}`, 'pekerja');
   });
+  { const nb = S.employees.filter(e => e.active && canOutlet(curOutlet(e)) && !(e.basic > 0)).length; if (nb && (can('payroll') || LVL() >= 4)) add('amber', `${nb} pekerja belum ada gaji pokok`, 'Isi di Pekerja → Dokumen → Gaji (sulit)', 'dokumen'); }
   if (ok('dokumen')) { const A = docAlerts(); if (A.n) add('red', `${A.n} dokumen / maklumat perlu tindakan`, 'Tiada, tamat atau tamat dalam 30 hari', 'dokumen'); }
   const nr = (S.rates || []).filter(x => x.from > TODAY && daysTo(x.from) <= 60); nr.forEach(x => add('amber', `Kadar baharu berkuat kuasa ${fmtDate(x.from)}`, Object.keys(x.v).map(k => (RATES0.find(r => r[0] === k) || [k, k])[1]).join(', '), 'tetapan'));
   upcomingHol(7).forEach(h => add('info', `Cuti umum: ${h.name}`, dShort(h.d), 'roster'));
