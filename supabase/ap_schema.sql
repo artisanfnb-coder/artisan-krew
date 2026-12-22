@@ -1,4 +1,4 @@
--- Artisan People (AP) v2.0 · jadual dalam projek Supabase bersama ("order-hub").
+-- Artisan Krew (AK, dahulu Artisan People) v2.0 · jadual dalam projek Supabase bersama ("order-hub").
 -- Semua jadual berawalan ap_ — terasing daripada Order Hub, KPI Hub dan Artisan Krew lama (krew_*).
 -- Jalankan SEKALI dalam Supabase → SQL Editor. Selamat dijalankan semula.
 --
@@ -141,7 +141,7 @@ language plpgsql stable security definer set search_path = public as $$
 declare c record; o jsonb := '{}'; r record; v jsonb;
 begin
   select * into c from public.ap_ctx();
-  if c.uid is null then raise exception 'Bukan ahli Artisan People'; end if;
+  if c.uid is null then raise exception 'Bukan ahli Artisan Krew'; end if;
   if c.app in ('office','sv') then select coalesce(jsonb_object_agg(key, value), '{}') into o from public.ap_state; return o; end if;
   for r in select key, value from public.ap_state loop
     v := r.value;

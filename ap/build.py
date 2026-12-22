@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bina index.html (Artisan People live) daripada ap/design.html (prototaip di Claude).
+"""Bina index.html (Artisan Krew live) daripada ap/design.html (prototaip di Claude).
 
 Rupa & sistem kekal sama dengan prototaip; skrip ini hanya:
   1. (pilihan --from) membersihkan fail prototaip: buang data contoh (nama staf, kehadiran, cuti) → ap/design.html
@@ -65,7 +65,7 @@ for k, v in CFG.items():
 sub, T = subber(html)
 sub("</head>", '<meta name="apple-mobile-web-app-capable" content="yes">\n<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>\n</head>')
 sub("const DEMO = true;", "const DEMO = false;")
-sub("<title>Artisan People — prototaip</title>", "<title>Artisan People</title>")
+sub("<title>Artisan Krew — prototaip</title>", "<title>Artisan Krew</title>")
 sub("document.getElementById('lp').value !== 'demo123'", "true")
 sub("function vLogin(){", "function vLoginBase(){")
 sub("function vApprovals(){", "function vApprovalsBase(){")
@@ -83,9 +83,9 @@ sub("window.claude?.hot?.ready ? window.claude.hot.ready(d => start(d)) : start(
 # 4. App sebenar — buang perkataan "prototaip" yang kelihatan, tambah manifest (nama & ikon app)
 out = T[0]
 out = out.replace('<meta name="apple-mobile-web-app-capable" content="yes">',
-  '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Artisan People">\n<meta name="application-name" content="Artisan People">\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="ap-icon-180.png">\n<link rel="icon" type="image/png" href="ap-icon-192.png">', 1)
+  '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Artisan Krew">\n<meta name="application-name" content="Artisan Krew">\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="ap-icon-180.png">\n<link rel="icon" type="image/png" href="ap-icon-192.png">', 1)
 out = re.sub(r"(v\d+\.\d+) prototaip", r"\1", out)
-out = out.replace("Artisan People (AP): prototaip sistem", "Artisan People (AP): sistem")
+out = out.replace("(AK): prototaip sistem", "(AK): sistem")
 out = out.replace(">Data prototaip</h2><p class=\"note\">Data prototaip disimpan dalam pelayar ini sahaja.</p>", ">Data</h2><p class=\"note\">Data disimpan dalam pangkalan data syarikat (Supabase) dan dikongsi masa nyata.</p>")
 out = out.replace('<button class="btn" data-act="reset">Set semula data contoh</button>', "")
 if re.search(r"[Pp]rototaip", re.sub(r"<script>.*?</script>", "", out, flags=re.S)):

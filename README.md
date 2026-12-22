@@ -1,10 +1,10 @@
-# Artisan People (AP)
+# Artisan Krew (AK)
 
 Sistem HR, kehadiran, roster, cuti & gaji untuk Ayam Gepuk Artisan — v2.0, ikut "Rangka Sistem HR Ayam Gepuk Artisan".
 
 - **Aplikasi:** https://artisanfnb-coder.github.io/artisan-krew/
 - **Pangkalan data:** Supabase projek `order-hub` (dikongsi dengan Order Hub & KPI Hub). Jadual AP berawalan `ap_`.
-- **Reka bentuk / prototaip:** artifak "Artisan People — prototaip" di Claude.
+- **Reka bentuk / prototaip:** artifak "Artisan Krew — prototaip" di Claude.
 - **Artisan Krew lama:** dipindah ke `krew-lama/` (https://artisanfnb-coder.github.io/artisan-krew/krew-lama/). Jadual `krew_*` tidak disentuh.
 
 ## Cara ia dibina

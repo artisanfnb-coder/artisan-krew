@@ -1,4 +1,4 @@
-/* ======================= Artisan People · lapisan data live (Supabase) ======================= */
+/* ======================= Artisan Krew · lapisan data live (Supabase) ======================= */
 const sb = window.supabase.createClient('__SB_URL__', '__SB_KEY__', {auth: {persistSession: true, storageKey: 'ap-auth'}});
 const apMail = u => `${String(u).toLowerCase()}@__SB_DOMAIN__`;
 let AP_VIEW = '', AP_WAIT = null, AP_OUTS = [], AP_EMPTY = false, AP_BOOTED = false, AP_READY = false, apSub = null, apQ = Promise.resolve(), apErrShown = 0;
@@ -108,7 +108,7 @@ function vLogin(){
   if (!AP_EMPTY && AP_VIEW === 'reg') return apRegHtml();
   if (!AP_EMPTY && AP_VIEW === 'wait' && AP_WAIT) return apWaitHtml();
   if (!AP_EMPTY) return vLoginBase().replace('</form>', '</form><button type="button" class="btn obtn" data-act="apReg" style="width:100%">Daftar akaun baharu</button>');
-  return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="Ayam Gepuk Artisan" style="height:110px"><h1>ARTISAN PEOPLE</h1><p><b>Daftar sebagai Pemilik</b> — sistem masih kosong, akaun pertama menjadi Pemilik</p></div>
+  return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="Ayam Gepuk Artisan" style="height:110px"><h1>ARTISAN KREW</h1><p><b>Daftar sebagai Pemilik</b> — sistem masih kosong, akaun pertama menjadi Pemilik</p></div>
     <form id="apSetupF" style="display:grid;gap:12px"><div class="fields"><label>Nama anda<input name="name" required placeholder="cth: Hakim"></label><label>Nama pengguna<input name="user" required pattern="[a-z0-9._\\-]{3,30}" autocapitalize="none" placeholder="huruf kecil, cth: hakim"></label><label>Kata laluan (min. 6 aksara)<input name="pw" type="password" minlength="6" required autocomplete="new-password"></label><label>Nama syarikat<input name="co" value="Artisan Food & Beverages Sdn Bhd"></label></div><button class="btn pri go">Daftar & mula</button></form>
     <p class="note" style="margin:0">Selepas ini, daftar outlet di Tetapan → Outlet, kemudian pekerja dan pengguna.</p></div></div></div>`;
 }
