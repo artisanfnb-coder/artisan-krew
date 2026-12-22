@@ -2038,11 +2038,14 @@ document.addEventListener('click', ev => { const t = ev.target.closest('[data-ac
 /* ---------- Daftar sendiri → tunggu kelulusan atasan ---------- */
 const AP_REG_ROLES = [['staff','Staf'],['asv','Pembantu SV'],['sv','Supervisor'],['manager','Manager'],['area','Area manager'],['akaun','Akauntan / HR']];
 const AP_WHO = {staff:'Supervisor outlet (atau Manager / Pemilik)', asv:'Supervisor outlet (atau Manager / Pemilik)', sv:'Manager (atau Pemilik)', manager:'Pemilik', area:'Pemilik', akaun:'Pemilik'};
+const AP_OFFICE_ROLES = ['manager','area','akaun'], AP_OUTLET_ROLES = ['staff','asv','sv'];
+const apRoleOpts = out => AP_REG_ROLES.filter(([k]) => (out ? AP_OUTLET_ROLES : AP_OFFICE_ROLES).includes(k)).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+document.addEventListener('change', ev => { const t = ev.target; if (t.name === 'outlet' && t.closest('#apRegF')) { const r = t.form.querySelector('[name=role]'); r.innerHTML = apRoleOpts(t.value); } });
 function apRegHtml(){
   return `<div class="lg enter"><div class="card2"><div class="box"><div class="hd"><img src="${ART_MS}" alt="" style="height:90px"><h1>DAFTAR AKAUN</h1><p>Akaun aktif selepas diluluskan oleh atasan anda</p></div>
     <form id="apRegF" style="display:grid;gap:12px"><div class="fields"><label>Nama penuh<input name="name" required autocomplete="name"></label><label>No. telefon<input name="phone" inputmode="tel" required></label>
     <label>Outlet<select name="outlet"><option value="">— Pejabat / tiada outlet —</option>${AP_OUTS.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select></label>
-    <label>Jawatan<select name="role">${AP_REG_ROLES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+    <label>Jawatan<select name="role">${apRoleOpts('')}</select></label>
     <label>Nama pengguna<input name="user" required pattern="[a-z0-9._\\-]{3,30}" autocapitalize="none" placeholder="huruf kecil, cth: ali.abu"></label><label>Kata laluan (min. 6 aksara)<input name="pw" type="password" minlength="6" required autocomplete="new-password"></label></div>
     <button class="btn pri go">Hantar pendaftaran</button></form><button type="button" class="note" data-act="apBack" style="background:none;border:0;text-decoration:underline;min-height:36px">Sudah ada akaun? Log masuk</button></div></div></div>`;
 }

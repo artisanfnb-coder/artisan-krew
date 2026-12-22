@@ -310,6 +310,8 @@ begin
   if u !~ '^[a-z0-9._-]{3,30}$' then raise exception 'Nama pengguna: 3–30 huruf kecil / nombor'; end if;
   if coalesce(trim(p_name), '') = '' then raise exception 'Isi nama penuh'; end if;
   if p_role not in ('staff','asv','sv','manager','area','akaun') then raise exception 'Jawatan tidak sah'; end if;
+  if nullif(p_outlet, '') is null and p_role not in ('manager','area','akaun') then raise exception 'Pejabat: pilih Manager, Area manager atau Akauntan / HR'; end if;
+  if nullif(p_outlet, '') is not null and p_role not in ('staff','asv','sv') then raise exception 'Cawangan: pilih Staf, Pembantu SV atau Supervisor'; end if;
   if public.ap_lookup(u) is not null or exists (select 1 from public.ap_requests where username = u and user_id <> auth.uid() and status = 'pending') then raise exception 'Nama pengguna sudah digunakan'; end if;
   insert into public.ap_requests(user_id, username, name, phone, outlet, role) values (auth.uid(), u, trim(p_name), p_phone, nullif(p_outlet, ''), p_role)
     on conflict (user_id) do update set username = excluded.username, name = excluded.name, phone = excluded.phone, outlet = excluded.outlet, role = excluded.role,
