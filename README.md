@@ -1,33 +1,41 @@
-# Artisan Krew
+# Artisan People (AP)
 
-Sistem kehadiran, roster, cuti, tuntutan, disiplin & gaji untuk Ayam Gepuk Artisan.
+Sistem HR, kehadiran, roster, cuti & gaji untuk Ayam Gepuk Artisan — v2.0, ikut "Rangka Sistem HR Ayam Gepuk Artisan".
 
 - **Aplikasi:** https://artisanfnb-coder.github.io/artisan-krew/
-- **Pangkalan data:** Supabase projek `order-hub` (dikongsi dengan Order Hub & KPI). Jadual Krew berawalan `krew_`.
-- **Reka bentuk:** artifak "Artisan Krew" di Claude → `design/design.html`.
+- **Pangkalan data:** Supabase projek `order-hub` (dikongsi dengan Order Hub & KPI Hub). Jadual AP berawalan `ap_`.
+- **Reka bentuk / prototaip:** artifak "Artisan People — prototaip" di Claude.
+- **Artisan Krew lama:** dipindah ke `krew-lama/` (https://artisanfnb-coder.github.io/artisan-krew/krew-lama/). Jadual `krew_*` tidak disentuh.
 
 ## Cara ia dibina
 
-`index.html` dijana oleh `build.py` daripada `design/design.html`. Reka bentuk tidak diubah; `build.py` hanya:
+`index.html` dijana oleh `ap/build.py` daripada `ap/design.html` (prototaip, tanpa data contoh). Skrip hanya:
 
-1. menukar lapisan data kepada Supabase (`live/krew-live.js`) — masa nyata, log masuk Supabase Auth,
+1. menggantikan storan pelayar dengan Supabase (`ap/ap-live.js`) — log masuk sebenar, data dikongsi, kemas kini masa nyata,
 2. menambah skrin persediaan pertama (sistem kosong → daftar Pemilik),
-3. menambah borang kunci masuk outlet & pekerja,
-4. menggantikan nilai statik (telefon, waris, bank) dengan data pekerja.
+3. membuang ciri prototaip (log masuk pantas, data contoh, fail import contoh).
 
-Kemas kini reka bentuk: muat turun HTML artifak → `design/design.html` → `python3 build.py` → commit & push.
+Kemas kini versi: simpan HTML prototaip → `python3 ap/build.py --from prototaip.html` (data contoh dibuang automatik) → commit & push.
+
+## Persediaan (sekali sahaja)
+
+1. Supabase → SQL Editor → jalankan `supabase/ap_schema.sql`.
+2. Supabase → Authentication → pastikan **Confirm email** dimatikan (sama seperti Artisan Krew).
+3. Buka aplikasi **segera** → daftar akaun Pemilik (orang pertama yang buka sistem kosong menjadi Pemilik).
+4. Tetapan → Outlet → daftar cawangan; Pekerja → daftar pekerja; Tetapan → Pengguna → cipta pengguna & pautkan kepada pekerja.
 
 ## Log masuk
 
-- Pertama kali sistem dibuka (kosong): daftar akaun **Pemilik**.
-- Pengurusan tambah pekerja dengan **nama pengguna**. Pekerja log masuk kali pertama dengan nama pengguna itu + kata laluan baru (min. 6 aksara) — kata laluan itu jadi kata laluan mereka.
-- Lupa kata laluan: Pemilik / Manager / Akaun buka profil pekerja → **Set semula log masuk**.
+- Pengguna log masuk kali pertama dengan nama pengguna yang didaftarkan + kata laluan baharu (min. 6 aksara).
+- Lupa kata laluan: Tetapan → Pengguna → Ubah → "Set semula log masuk".
 
-## Pangkalan data
+## Akses (dikuatkuasakan di pangkalan data)
 
-`supabase/schema.sql` — jadual `krew_state`, `krew_imgs`, `krew_members`, fungsi `krew_*`, RLS (hanya ahli berdaftar), masa nyata.
+- **App Staf:** data sendiri sahaja (profil, kehadiran, cuti, slip). Rakan sekerja hanya nama, jawatan & roster. Boleh mohon cuti (status menunggu), hantar sijil MC, kemas kini maklumat hubungan & dokumen sendiri.
+- **App Supervisor & Pejabat:** baca semua data; ubah pengguna/peranan perlu kebenaran "Urus pengguna", kadar gaji perlu "Ubah formula gaji", pemangku perlu tahap Manager ke atas.
 
 ## Had semasa
 
-- Semua ahli berdaftar boleh membaca semua data Krew (termasuk gaji) melalui API. Kawalan ikut peranan dibuat di skrin.
-- Jualan outlet dikunci masuk manual sehingga Sistem KPI disambungkan.
+- Supervisor boleh membaca data gaji semua outlet melalui API (skrin hanya tunjuk outlet sendiri).
+- Kadar KWSP / PERKESO / SIP / LINDUNG dikira ikut julat (sepadan dengan kes ujian rangka); semak dengan jadual rasmi.
+- KPI Hub belum disambung — elaun KPI diberi secara asal sehingga skor KPI disegerak.
