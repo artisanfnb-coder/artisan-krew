@@ -1,4 +1,4 @@
--- Artisan Krew (AK, dahulu Artisan People) v2.0 · jadual dalam projek Supabase bersama ("order-hub").
+-- Artisan Krew (AK) v2.1 · jadual dalam projek Supabase bersama ("order-hub").
 -- Semua jadual berawalan ap_ — terasing daripada Order Hub, KPI Hub dan Artisan Krew lama (krew_*).
 -- Jalankan SEKALI dalam Supabase → SQL Editor. Selamat dijalankan semula.
 --
