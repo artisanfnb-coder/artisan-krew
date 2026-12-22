@@ -65,6 +65,7 @@ for k, v in CFG.items():
 sub, T = subber(html)
 sub("</head>", '<meta name="apple-mobile-web-app-capable" content="yes">\n<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>\n</head>')
 sub("const DEMO = true;", "const DEMO = false;")
+sub("<title>Artisan People — prototaip</title>", "<title>Artisan People</title>")
 sub("document.getElementById('lp').value !== 'demo123'", "true")
 sub("function vLogin(){", "function vLoginBase(){")
 sub("function vApprovals(){", "function vApprovalsBase(){")
