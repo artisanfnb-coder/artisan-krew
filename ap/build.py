@@ -80,5 +80,15 @@ sub("""${isNew?'':`<label class="row note"><input type="checkbox" name="del" sty
 sub("fd => { if (fd.get('del')) {", "fd => { if (!isNew && (fd.get('reset') || fd.get('del')) && u.id !== S.me) apResetLogin(u.user); if (fd.get('del')) {")
 sub("/* ============ Mula ============ */", live + "\n/* ============ Mula ============ */")
 sub("window.claude?.hot?.ready ? window.claude.hot.ready(d => start(d)) : start(window.claude?.hot?.data);", "start(apBlank()); apBoot();")
-(ROOT / "index.html").write_text(T[0], encoding="utf-8")
+# 4. App sebenar — buang perkataan "prototaip" yang kelihatan, tambah manifest (nama & ikon app)
+out = T[0]
+out = out.replace('<meta name="apple-mobile-web-app-capable" content="yes">',
+  '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Artisan People">\n<meta name="application-name" content="Artisan People">\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="ap-icon-180.png">\n<link rel="icon" type="image/png" href="ap-icon-192.png">', 1)
+out = re.sub(r"(v\d+\.\d+) prototaip", r"\1", out)
+out = out.replace("Artisan People (AP): prototaip sistem", "Artisan People (AP): sistem")
+out = out.replace(">Data prototaip</h2><p class=\"note\">Data prototaip disimpan dalam pelayar ini sahaja.</p>", ">Data</h2><p class=\"note\">Data disimpan dalam pangkalan data syarikat (Supabase) dan dikongsi masa nyata.</p>")
+out = out.replace('<button class="btn" data-act="reset">Set semula data contoh</button>', "")
+if re.search(r"[Pp]rototaip", re.sub(r"<script>.*?</script>", "", out, flags=re.S)):
+    print("AMARAN: masih ada perkataan prototaip dalam HTML")
+(ROOT / "index.html").write_text(out, encoding="utf-8")
 print("index.html dibina")

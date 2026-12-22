@@ -1,0 +1,14 @@
+{
+  "name": "Artisan People",
+  "short_name": "Artisan People",
+  "description": "HR, kehadiran, roster, cuti & gaji — Ayam Gepuk Artisan",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "icons": [
+    {"src": "ap-icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "ap-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
