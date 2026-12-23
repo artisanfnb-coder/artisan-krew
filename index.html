@@ -294,6 +294,14 @@ td.actc,th.actc{position:sticky;right:0;background:var(--card);box-shadow:-8px 0
 .wdpick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.wdpick .wd{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px inherit;cursor:pointer}.wdpick .wd.on{background:#1c1917;color:#fff;border-color:#1c1917}
 .offv .dpc select{max-width:170px}.osel.unset{border-color:#d97706;color:#b45309}.osel.set{background:#1c1917;color:#fff;border-color:#1c1917}
 .offsum{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:13px;color:var(--mut)}.offsum b{color:var(--ink)}
+.ebtn{all:unset;cursor:pointer;min-width:0;flex:1 1 150px;display:block}.ebtn:focus-visible{outline:2px solid var(--gold,#b8862b);border-radius:6px}.chev{display:inline-block;width:14px;color:var(--mut)}
+.dpr.eopen{background:var(--soft);margin:0 -14px;padding:10px 14px;border-radius:14px}.dpr{scroll-margin-top:84px}
+.ecw{flex:1 1 100%;margin-top:6px}.ecs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}.ecs span{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600}.ecs .k-W{background:#ecfdf3;color:#166534}
+.ech,.ecg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.ech span{text-align:center;font-size:11px;color:var(--mut);font-weight:600;padding:2px 0}
+:where(.ec){all:unset;box-sizing:border-box;min-height:52px;border-radius:10px;padding:4px 5px;display:flex;flex-direction:column;gap:1px;cursor:pointer;border:1px solid transparent}.ec.k-W{background:#ecfdf3;color:#166534}
+.ec.pad{background:none;cursor:default}.ec.na{background:transparent;border:1px dashed var(--line);color:var(--mut);cursor:default}.ec:disabled{cursor:default}
+.ec .dn{font-weight:700;font-size:13px;color:var(--ink)}.ec .cl{font-size:11px;font-weight:700}.ec .lt{font-size:10px;color:#c62828;font-weight:600}.ec.tdy{border-color:var(--gold,#b8862b);border-width:2px}.ec.hol .dn{color:#c62828}
+.ecpick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.ecpick button{min-height:48px;border-radius:12px;border:1px solid var(--line);font:600 15px inherit;cursor:pointer}.ecpick button.on{outline:3px solid #1c1917;outline-offset:1px}.ecpick .k-W{background:#ecfdf3;color:#166534}
 /* v2.0 */
 .k-TH{background:light-dark(#e53935,#7f1d1d);color:#fff}
 .k-CK{background:light-dark(#fbefd0,#3d3112);color:light-dark(#8a6414,#f3cf73)}
@@ -793,7 +801,7 @@ function vGrid(){
     ${tabs}
     ${attMethods(P, oid, locked)}${reconCard(P, oid, locked)}
     ${locked ? `<div class="lock">Akaun ini boleh lihat sahaja.</div>` : st.st === 'sah' ? `<div class="phbar" style="background:var(--soft);color:var(--ink)">Gaji tempoh ini sudah disahkan. Jadual masih boleh diubah — setiap perubahan dicatat & pejabat dimaklumkan.</div>` : ''}
-    <div class="seg" style="max-width:380px;margin-bottom:12px" role="group" aria-label="Paparan"><button data-act="kview" data-v="cal" aria-pressed="${S.kview!=='off'}">Kalendar</button><button data-act="kview" data-v="off" aria-pressed="${S.kview==='off'}">Off day pekerja</button></div>
+    <div class="seg" style="max-width:380px;margin-bottom:12px" role="group" aria-label="Paparan"><button data-act="kview" data-v="cal" aria-pressed="${S.kview!=='off'}">Kalendar</button><button data-act="kview" data-v="off" aria-pressed="${S.kview==='off'}">Ikut pekerja</button></div>
     ${S.kview === 'off' ? offDayView(P, oid, staff, locked) : calView(P, oid, staff, locked)}
     ${iss.length ? `<div class="card chk"><b>Perlu disemak</b><ul>${iss.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}`;
 }
@@ -851,6 +859,15 @@ document.addEventListener('click', ev => {
   closeSheet(t.closest('dialog')); setTimeout(() => { const y = scrollY; render(); scrollTo(0, y); }, 250);
   toast(w === null ? 'Hari off tetap dibuang' : `${e.sys}: off setiap ${DAYF[w]} — kalendar dikemas kini`);
 }, true);
+function setStatus(e, d, c){
+  const P = periodOf(d) || S.period, r = recOf(P, e.id);
+  const hasLv = ty => S.leaves.some(l => l.emp === e.id && l.type === ty && l.status === 'approved' && l.from <= d && l.to >= d);
+  if (c === 'AL' && d <= TODAY && !hasLv('AL')) { toast('AL mesti dimohon sekurang-kurangnya sehari awal — untuk hari ini pilih EL, MC atau UPL'); return false; }
+  if (c === 'MC' && !hasLv('MC') && !S.leaves.some(l => l.emp === e.id && l.type === 'MC' && l.img && l.from <= d && l.to >= d)) { c = 'UPL'; (r.mcWait ||= {})[d] = true; toast(`${e.sys} ditanda UPL — akan jadi MC bila sijil MC dihantar & diluluskan`); }
+  else if (r.mcWait?.[d]) delete r.mcWait[d];
+  setAtt(e, d, c); logAct(`${e.sys} ${dShort(d)} → ${ATT_NAME[c] || c}${r.mcWait?.[d] ? ' (tunggu MC)' : ''}${stOf(P, S.outletSel).st === 'sah' ? ' — selepas gaji disahkan' : ''}`);
+  return true;
+}
 function setOffDay(e, w, P){
   const ds = days(P), from = ds[0], wd = d => new Date(d + 'T00:00').getDay();
   e.offHist = (e.offHist || []).filter(h => h.from < from); e.offHist.push({from, w}); e.offHist.sort((a, b) => a.from.localeCompare(b.from));
@@ -869,12 +886,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('change', ev => {
   const t = ev.target; if (!t.matches?.('[data-dset],[data-offset],#dayNote')) return; ev.v2done = true;
   if (t.id === 'dayNote') { const nb = ((S.notes ||= {})[S.outletSel] ||= {}); if (t.value.trim()) nb[t.dataset.d] = t.value.trim(); else delete nb[t.dataset.d]; save(); toast('Catatan disimpan'); return; }
-  if (t.dataset.dset) { const [eid, d] = t.dataset.dset.split('|'), e = emp(eid), P = periodOf(d) || S.period, r = recOf(P, e.id); let c = t.value;
-    const hasLv = ty => S.leaves.some(l => l.emp === e.id && l.type === ty && l.status === 'approved' && l.from <= d && l.to >= d);
-    if (c === 'AL' && d <= TODAY && !hasLv('AL')) { toast('AL mesti dimohon sekurang-kurangnya sehari awal — untuk hari ini pilih EL, MC atau UPL'); const y = scrollY; render(); scrollTo(0, y); return; }
-    if (c === 'MC' && !hasLv('MC') && !S.leaves.some(l => l.emp === e.id && l.type === 'MC' && l.img && l.from <= d && l.to >= d)) { c = 'UPL'; (r.mcWait ||= {})[d] = true; toast(`${e.sys} ditanda UPL — akan jadi MC bila sijil MC dihantar & diluluskan`); }
-    else if (r.mcWait?.[d]) delete r.mcWait[d];
-    setAtt(e, d, c); logAct(`${e.sys} ${dShort(d)} → ${ATT_NAME[c] || c}${r.mcWait?.[d] ? ' (tunggu MC)' : ''}${stOf(P, S.outletSel).st === 'sah' ? ' — selepas gaji disahkan' : ''}`); }
+  if (t.dataset.dset) { const [eid, d] = t.dataset.dset.split('|'); if (!setStatus(emp(eid), d, t.value)) { const y = scrollY; render(); scrollTo(0, y); return; } }
   else { const e = emp(t.dataset.offset), w = t.value === '' ? null : +t.value; setOffDay(e, w, S.period); logAct(`hari off tetap ${e.sys}: ${w === null ? 'tiada' : DAYF[w]} mulai ${periodLabel(S.period)}`); toast(w === null ? 'Hari off tetap dibuang' : `Off setiap ${DAYF[w]} — kalendar dikemas kini`); }
   save(); const y = scrollY; render(); scrollTo(0, y);
 }, true);
@@ -1251,7 +1263,7 @@ function vSettings(){
 
 function vVersion(){
   return `<div class="ph"><div><h1>Versi</h1><p>Prototaip diuji di sini dahulu. Bila diluluskan, versi yang sama diterbitkan ke app live.</p></div></div>
-  <div class="card vers"><h2 style="font-size:22px">v2.3 — 23 Dis 2026</h2><ul><li>Butang tukar paparan: Kalendar / Off day pekerja. Off day pekerja = senarai nama outlet, tekan butang kanan, pilih hari off tetap. Kalendar untuk ubah hari tertentu sahaja.</li><li>Jadual tidak dikunci — SV / ASV sentiasa boleh ubah (perubahan selepas gaji disahkan dicatat). Senarai hari dipecah: Kerja / Off-cuti. Tekan nama (⚙) untuk tetapkan hari off tetap. MC tanpa sijil = UPL sehingga sijil dihantar. AL mesti dimohon sekurang-kurangnya sehari awal. Notifikasi bila jadual tak padan dengan mesin.</li><li>Roster & kehadiran digabung jadi satu tab "Jadual & kehadiran" — kalendar sahaja (paparan jadual panjang dibuang). Tiada bahagian kerja.</li><li>Tekan tarikh → senarai nama di sebelah kanan (bawah di telefon): tukar status hari itu (Kerja / Off / MC / UPL / EL / AL / PH…) dan pilih hari off tetap seminggu (satu hari) — kalendar terus dikemas kini.</li><li>Cetak A4 jadual kerja (siapa off / cuti setiap hari).</li><li>Tempoh gaji: buka buku 26 hb, tutup buku 25 hb (cth. Januari = 26 Dis – 25 Jan). Bayaran gaji 26 hb hingga 1 hb bulan berikutnya — ditunjuk di halaman Gaji & slip.</li><li>Bahagian kerja (tiada syif, semua 12 jam): Kebersihan · Cashier · Penyediaan makanan makan di kedai · Penyediaan makanan bungkus · Goreng · Sambal & sayur · Pembantu dapur.</li><li>Roster: senarai nama di bawah kalendar dengan butang hari (Isn–Ahd) — tekan untuk tetapkan hari off tetap, terus isi sebulan. Selebihnya manual di kalendar.</li><li>Laporan kehadiran: butang Muat turun Excel (.xlsx — helaian Kehadiran + Cuti) dan PDF.</li><li>Pekerja asing: tiada MC / EL / AL — tidak kerja dikira UPL (tanpa gaji). Butang kehadiran mereka hanya ✓ / O / UPL / TH / PH.</li><li>Butang muat semula kini memulakan semula app dari awal (simpan dahulu, ambil versi & data terkini).</li><li>Kehadiran: 3 cara isi — ikut roster (automatik), import fail mesin (bukti sokongan) atau key in manual.</li><li>Semakan sistem vs mesin: lewat (keutamaan), hari kerja tiada punch, punch pada hari off / cuti, kurang jam — betulkan terus (Tidak hadir / Hadir / Off / Tukar ke kerja).</li></ul></div>
+  <div class="card vers"><h2 style="font-size:22px">v2.3 — 23 Dis 2026</h2><ul><li>Paparan "Ikut pekerja": tekan nama → kalender pekerja itu terbuka (satu pada satu masa) — kerja / off / MC / cuti setiap hari, tekan tarikh untuk tukar.</li><li>Butang tukar paparan: Kalendar / Off day pekerja. Off day pekerja = senarai nama outlet, tekan butang kanan, pilih hari off tetap. Kalendar untuk ubah hari tertentu sahaja.</li><li>Jadual tidak dikunci — SV / ASV sentiasa boleh ubah (perubahan selepas gaji disahkan dicatat). Senarai hari dipecah: Kerja / Off-cuti. Tekan nama (⚙) untuk tetapkan hari off tetap. MC tanpa sijil = UPL sehingga sijil dihantar. AL mesti dimohon sekurang-kurangnya sehari awal. Notifikasi bila jadual tak padan dengan mesin.</li><li>Roster & kehadiran digabung jadi satu tab "Jadual & kehadiran" — kalendar sahaja (paparan jadual panjang dibuang). Tiada bahagian kerja.</li><li>Tekan tarikh → senarai nama di sebelah kanan (bawah di telefon): tukar status hari itu (Kerja / Off / MC / UPL / EL / AL / PH…) dan pilih hari off tetap seminggu (satu hari) — kalendar terus dikemas kini.</li><li>Cetak A4 jadual kerja (siapa off / cuti setiap hari).</li><li>Tempoh gaji: buka buku 26 hb, tutup buku 25 hb (cth. Januari = 26 Dis – 25 Jan). Bayaran gaji 26 hb hingga 1 hb bulan berikutnya — ditunjuk di halaman Gaji & slip.</li><li>Bahagian kerja (tiada syif, semua 12 jam): Kebersihan · Cashier · Penyediaan makanan makan di kedai · Penyediaan makanan bungkus · Goreng · Sambal & sayur · Pembantu dapur.</li><li>Roster: senarai nama di bawah kalendar dengan butang hari (Isn–Ahd) — tekan untuk tetapkan hari off tetap, terus isi sebulan. Selebihnya manual di kalendar.</li><li>Laporan kehadiran: butang Muat turun Excel (.xlsx — helaian Kehadiran + Cuti) dan PDF.</li><li>Pekerja asing: tiada MC / EL / AL — tidak kerja dikira UPL (tanpa gaji). Butang kehadiran mereka hanya ✓ / O / UPL / TH / PH.</li><li>Butang muat semula kini memulakan semula app dari awal (simpan dahulu, ambil versi & data terkini).</li><li>Kehadiran: 3 cara isi — ikut roster (automatik), import fail mesin (bukti sokongan) atau key in manual.</li><li>Semakan sistem vs mesin: lewat (keutamaan), hari kerja tiada punch, punch pada hari off / cuti, kurang jam — betulkan terus (Tidak hadir / Hadir / Off / Tukar ke kerja).</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.2 — 23 Dis 2026</h2><ul><li>Pekerja: butang simbol Ubah / Pindah / Resign di setiap baris.</li><li>Gaji: elaun & insentif fleksibel (banyak item, RM tetap, % jualan cawangan, KPI Hub), item bulan ini sahaja, jualan cawangan.</li><li>Roster bentuk kalendar mesra telefon — tiada syif (kerja 12 jam tetap), susun ikut bahagian kerja (Cashier, Hidangan, Pembungkusan, Goreng, Sambal & sayur, Nasi / pembantu, Kebersihan); tetapkan hari off & bahagian sekaligus, cetak kalendar A4. Roster & kehadiran bersambung dua hala. Satu butang tekan-untuk-tukar setiap orang.</li><li>Import mesin: padan ikut nama di mesin (nama pendek) & ingat padanan; rekod ikut outlet; laporan individu penuh dengan outlet bertugas.</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.1 — 23 Dis 2026</h2><ul><li>Nama app & sistem ditukar kepada <b>Artisan Krew (AK)</b>. Daftar akaun sendiri dengan kelulusan atasan; jawatan ikut pejabat / cawangan.</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.0 — 22 Dis 2026</h2><p class="note" style="margin-top:0">Sistem dalaman diubah ikut "Rangka Sistem HR Ayam Gepuk Artisan". Rupa app kekal.</p><ul>
@@ -2376,15 +2388,43 @@ document.addEventListener('click', ev => {
 function offDayView(P, oid, staff, locked){
   const ds = days(P), end = ds.at(-1), set = staff.filter(e => { const w = offAt(e, end); return w !== null && w !== undefined; }).length;
   const rows = staff.map(e => { const w = offAt(e, end);
-    return `<div class="dpr"><div class="dpn"><b>${esc(e.sys)}</b><small>${esc(e.pos || '')} · ${workDaysOf(P, e, oid)} hari kerja${e.foreign ? ' · asing' : ''}</small></div>
-      <div class="dpc">${locked ? `<span class="pill">${w === null || w === undefined ? '—' : 'Off ' + DAYF[w]}</span>` : `<select class="osel ${w === null || w === undefined ? 'unset' : 'set'}" data-offset="${e.id}" aria-label="Hari off ${esc(e.sys)}"><option value="">Pilih hari off</option>${[1,2,3,4,5,6,0].map(i => `<option value="${i}" ${w===i?'selected':''}>Off: ${DAYF[i]}</option>`).join('')}</select>`}</div></div>`; }).join('');
+    const open = S.empOpen === e.id;
+    return `<div class="dpr ${open ? 'eopen' : ''}" id="er-${e.id}"><button class="dpn ebtn" data-act="empCal" data-e="${e.id}" aria-expanded="${open}"><b><span class="chev">${open ? '▾' : '▸'}</span> ${esc(e.sys)}</b><small>${esc(e.pos || '')} · ${workDaysOf(P, e, oid)} hari kerja${e.foreign ? ' · asing' : ''} · tekan untuk lihat kalender</small></button>
+      <div class="dpc">${locked ? `<span class="pill">${w === null || w === undefined ? '—' : 'Off ' + DAYF[w]}</span>` : `<select class="osel ${w === null || w === undefined ? 'unset' : 'set'}" data-offset="${e.id}" aria-label="Hari off ${esc(e.sys)}"><option value="">Pilih hari off</option>${[1,2,3,4,5,6,0].map(i => `<option value="${i}" ${w===i?'selected':''}>Off: ${DAYF[i]}</option>`).join('')}</select>`}</div>${open ? empCal(P, e, oid, locked) : ''}</div>`; }).join('');
   const cnt = [1,2,3,4,5,6,0].map(i => [i, staff.filter(e => offAt(e, end) === i)]).filter(([, l]) => l.length);
-  return `<div class="card offv"><div class="row" style="justify-content:space-between"><b>Off day pekerja · ${esc(outlet(oid).name)}</b><span class="note">${set} / ${staff.length} sudah ditetapkan</span></div>
-    <p class="note" style="margin:4px 0 6px">Tekan butang di kanan nama, pilih hari off. Hari ini tetap setiap minggu mulai ${periodLabel(P)} — terus keluar dalam kalendar.</p>
+  return `<div class="card offv"><div class="row" style="justify-content:space-between"><b>Pekerja · ${esc(outlet(oid).name)}</b><span class="note">${set} / ${staff.length} sudah ditetapkan</span></div>
+    <p class="note" style="margin:4px 0 6px">Tekan nama untuk buka kalender pekerja itu (kerja / off / MC / cuti). Butang kanan: hari off tetap setiap minggu mulai ${periodLabel(P)}.</p>
     <div class="dpl">${rows || '<p class="note">Tiada pekerja.</p>'}</div>
     ${cnt.length ? `<div class="offsum">${cnt.map(([i, l]) => `<span><b>${DAYF[i]}</b> ${l.map(e => esc(shortName(e, staff))).join(', ')}</span>`).join('')}</div>` : ''}</div>`;
 }
 document.addEventListener('click', ev => { const t = ev.target.closest('[data-act=kview]'); if (!t) return; ev.v2done = true; S.kview = t.dataset.v; save(); const y = scrollY; render(); scrollTo(0, y); }, true);
+
+
+const EC_LBL = {W:'Kerja', O:'Off', MC:'MC', EL:'EL', AL:'AL', UPL:'UPL', PH:'PH', CK:'Cuti', TH:'TH'};
+function empCal(P, e, oid, locked){
+  const ds = days(P), lead = (new Date(ds[0]+'T00:00').getDay() + 6) % 7, r = recOf(P, e.id), s = summary(P, e, oid);
+  const cells = Array(lead).fill('<div class="ec pad"></div>').concat(ds.map(d => {
+    const inn = d >= e.start && outletOn(e, d) === oid, k = inn ? (attCode(P, e, d) || 'W') : '', m = r.daily[d], wait = r.mcWait?.[d];
+    if (!inn) return `<div class="ec na"><span class="dn">${+d.slice(8)}</span></div>`;
+    return `<button class="ec k-${k} ${d===TODAY?'tdy':''} ${hol(d)?'hol':''}" ${locked ? 'disabled' : `data-act="ecDay" data-e="${e.id}" data-d="${d}"`} aria-label="${d}: ${ATT_NAME[k] || k}"><span class="dn">${+d.slice(8)}</span><span class="cl">${EC_LBL[k] || k}${wait ? '*' : ''}</span>${m?.late ? `<span class="lt">${m.late}m</span>` : ''}</button>`; })).join('');
+  const lv = ['O','MC','UPL','EL','AL','PH','CK','TH'].filter(x => s.c[x]).map(x => `<span class="k-${x}">${EC_LBL[x]} ${s.c[x]}</span>`).join('');
+  return `<div class="ecw"><div class="ecs"><span class="k-W">Kerja ${workDaysOf(P, e, oid)}</span>${lv}</div>
+    <div class="ech">${['Isn','Sel','Rab','Kha','Jum','Sab','Ahd'].map(x => `<span>${x}</span>`).join('')}</div><div class="ecg">${cells}</div>
+    <p class="note" style="margin:6px 0 0">${locked ? '' : 'Tekan tarikh untuk tukar status hari itu. '}* = tunggu sijil MC. ${periodRange(P)}</p></div>`;
+}
+function ecDaySheet(eid, d){
+  const e = emp(eid), P = periodOf(d) || S.period, k = attCode(P, e, d) || 'W', CY = e.foreign ? ATT_CYC_F : ATT_CYC;
+  sheet(`<h2 style="font-size:22px">${esc(e.sys)}</h2><p class="note" style="margin:0">${DAYF[new Date(d+'T00:00').getDay()]}, ${dShort(d)}${hol(d) ? ' · ' + esc(hol(d)) : ''}</p>
+    <div class="ecpick">${CY.map(c => `<button class="k-${c} ${c===k?'on':''}" data-act="ecSet" data-e="${eid}" data-d="${d}" data-c="${c}">${c==='W'?'✓ Kerja':c==='O'?'Off':`${c} · ${ATT_NAME[c]}`}</button>`).join('')}</div>
+    <button class="btn" data-x>Tutup</button>`);
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=empCal],[data-act=ecDay],[data-act=ecSet]'); if (!t) return; ev.v2done = true;
+  if (t.dataset.act === 'ecDay') { ecDaySheet(t.dataset.e, t.dataset.d); return; }
+  if (t.dataset.act === 'ecSet') { const ok = setStatus(emp(t.dataset.e), t.dataset.d, t.dataset.c); if (ok) save(); closeSheet(t.closest('dialog')); setTimeout(() => { const y = scrollY; render(); scrollTo(0, y); }, 200); return; }
+  const id = t.dataset.e; S.empOpen = S.empOpen === id ? null : id; save(); render();
+  if (S.empOpen) requestAnimationFrame(() => document.getElementById('er-' + id)?.scrollIntoView({block:'start', behavior:'smooth'}));
+}, true);
 
 /* ======================= Artisan Krew · lapisan data live (Supabase) ======================= */
 const sb = window.supabase.createClient('https://baovblilprckjumgkxgx.supabase.co', 'sb_publishable_6IdcXqZZWTJOe5T0mROPlw_H9LH0Xsl', {auth: {persistSession: true, storageKey: 'ap-auth'}});
