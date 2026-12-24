@@ -71,7 +71,7 @@ async function apAfterAuth(user){
     m = {uid: c.data}; }
   AP_WAIT = null; AP_VIEW = '';
   try { await apLoad(true); } catch (err) { toast('Data tidak dapat dimuatkan: ' + (err.message || err)); return; }
-  S.me = m.uid; AP_READY = true; apSync();
+  S.me = m.uid; AP_READY = true; migrateStations(); apSync();
   if (!me()) { await apLogout(); return toast('Akaun anda tiada dalam senarai pengguna'); }
   apSubscribe(); history.replaceState(null, '', location.pathname); lastRoute = null; render(); scrollTo(0,0); toast(`Hai ${me().name} · ${role().name}`);
 }

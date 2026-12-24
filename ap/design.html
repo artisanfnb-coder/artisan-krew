@@ -301,6 +301,9 @@ td.actc,th.actc{position:sticky;right:0;background:var(--card);box-shadow:-8px 0
 @media(max-width:640px){#printv .bar{grid-template-columns:auto 1fr auto;row-gap:8px}#printv .bar .pt small{display:none}#printv .bar .pbtns{grid-column:1/-1}#printv .bar .pbtns .btn{flex:1}}
 .dlv{display:grid;gap:8px;margin:14px 0}.dlv .btn{min-height:50px;font-size:16px}
 tr.grp td{background:var(--soft);padding-top:12px}
+.pkg{display:flex;flex-wrap:wrap;gap:6px}.xhb{border:1px dashed var(--line);border-radius:14px;padding:12px;margin:6px 0}.ec .xh{font-size:10px;font-weight:700;color:#7c3aed}
+.dedr{display:grid;grid-template-columns:150px 1fr 90px auto auto auto;gap:6px;align-items:center}@media(max-width:640px){.dedr{grid-template-columns:1fr 1fr 44px;padding:10px 0;border-bottom:1px solid var(--line)}.dedr [name=dname]{grid-column:1/-1;order:-1}.dedr [name=dtype]{grid-column:1/2}.dedr [name=damt]{grid-column:2/4}.dedr label.btn{justify-content:center}}
+.dlate{display:flex;flex-direction:column;justify-content:center;gap:2px}
 /* v2.0 */
 .k-TH{background:light-dark(#e53935,#7f1d1d);color:#fff}
 .k-CK{background:light-dark(#fbefd0,#3d3112);color:light-dark(#8a6414,#f3cf73)}
@@ -509,7 +512,8 @@ const PERMS = [['view_all','Lihat semua outlet'],['key_in','Isi kehadiran'],['im
   ['roster_edit','Susun & ubah roster'],['payroll','Kira & ubah gaji'],['pay_submit','Hantar gaji ke pejabat'],['pay_mgr','Lulus gaji (peringkat manager)'],['pay_own','Lulus gaji (peringkat pemilik)'],['pay','Rekod pembayaran gaji (akaun)'],['formula','Ubah formula gaji'],['view_bank','Lihat bank & no. akaun'],['manage_staff','Urus pekerja'],['export','Laporan & salin ke Excel'],['manage_users','Urus pengguna, peranan & outlet'],['self','Mohon cuti & lihat slip sendiri']];
 const STATIONS0 = [['K','Kerja (belum ditetapkan)','#e7e5e4'],['KB','Kebersihan','#e9d5ff'],['CS','Cashier','#fde68a'],['HD','Penyediaan makanan — makan di kedai','#fed7aa'],['BK','Penyediaan makanan — bungkus','#fecaca'],['GR','Goreng','#fca5a5'],['SM','Sambal & sayur','#d9f99d'],['NS','Pembantu dapur','#fef3c7']]
   .map(([id, name, color]) => ({id, name, start:'10:00', end:'22:00', brk:60, norm:8, color}));
-function migCfg(){ if (!S.cfg || S.cfg.p26) return false; if (S.cfg.startDay === 1 && S.cfg.endDay === 25) S.cfg.startDay = 26; S.cfg.p26 = true; return true; }
+function migCfg(){ let ch = false; if (S.items && !S.items.some(x => x[0] === 'xh') && me() && can('formula')) { S.items.unshift(['xh','Kerja khas (luar waktu)',0,1,1]); ch = true; } if (S.cfg && !S.cfg.pay2 && me() && can('formula')) { S.cfg.pay2 = true; S.cfg.hoursPerDay = 7.5; S.cfg.maxOT = 3; if (!S.cfg.breakMins) S.cfg.breakMins = 60; (S.rates ||= []).push({from: '2026-11-26', v: {hoursDay: 7.5, otRateF: 7.6, kwspFee: 0, kwspFer: 0}, by: 'Formula gaji v2.5'}); ch = true; }
+  if (!S.cfg || S.cfg.p26) return ch; if (S.cfg.startDay === 1 && S.cfg.endDay === 25) S.cfg.startDay = 26; S.cfg.p26 = true; return true; }
 function migrateStations(){ const a = migCfg(), b = migrateStations0(); return a || b; }
 function migrateStations0(){
   if (S.shifts && !S.shifts.some(x => /^(Pagi|Tengah|Malam|Penuh)/.test(x.name))) {
@@ -566,7 +570,7 @@ function seed(){
   employees.forEach(e => Object.assign(e, {status: e.start >= '2026-10-01' ? 'Percubaan' : 'Aktif', probEnd: e.start >= '2026-10-01' ? (e.id === 'e4' ? '2026-12-30' : p3(e.start)) : '', payType:'Bulanan', socsoType:'Bencana pekerjaan & ilat', bankHolder:e.full, lindung: e.foreign ? '' : (e.id === 'e6' ? 'Ya' : 'Tidak'), machineId:e.no, otOk:true, svUp: '', jtksm: e.foreign ? `JTKSM/N9/60K/${e.no}` : '', plks: e.foreign ? `PLKS-${e.no}7` : ''}));
   const kpi = {};
   return {v:4, rates:[{from:'2025-02-01', v:{minWage:1700}, by:'asal'},{from:'2027-06-01', v:{minWage:2000}, by:'Rangka HR (kecuali PMKS)'}], items:JSON.parse(JSON.stringify(ITEMS0)), acting:[], kpi, shifts, holidays, roster, rosterSt, rosterMonth:'2027-01', outlets, employees, users, roles:JSON.parse(JSON.stringify(ROLES0)), formula:JSON.parse(JSON.stringify(FORMULA0)),
-    cfg:{startDay:26, endDay:25, p26:true, hoursPerDay:8, maxOT:3, breakMins:0, grace:10, kpiMin:75},
+    cfg:{startDay:26, endDay:25, p26:true, pay2:true, hoursPerDay:7.5, maxOT:3, breakMins:60, grace:10, kpiMin:75},
     att:{'2026-11':att}, status:{},
     pay:{}, payStatus:{}, leaves, transfers, imgs:{},
     period:'2026-11', me:null, outletSel:'pd', brush:'O', log:[]};
@@ -963,8 +967,8 @@ function analyse(rows, file){
       const outOnly = ts.length === 1 && ts[0] >= st0 + 360, a = outOnly ? null : ts[0], b = outOnly ? ts[0] : ts.length > 1 ? ts.at(-1) : null;
       if (a == null) { dd.push({d, in:'—', out:`${pad(Math.floor(b/60)%24)}:${pad(b%60)}`, late:0, lateRaw:0, work:0, ot:0, short:0, miss:'in'}); return; }
       const lateRaw = Math.max(0, a - st0), late = Math.max(0, a - st0 - C.grace), span = b != null ? Math.max(0, b - a - C.breakMins) : 0;
-      const work = Math.min(span, C.hoursPerDay*60), ot = Math.min(Math.max(0, span - C.hoursPerDay*60), C.maxOT*60);
-      dd.push({d, in:`${pad(Math.floor(a/60))}:${pad(a%60)}`, out: b != null ? `${pad(Math.floor(b/60)%24)}:${pad(b%60)}` : '—', late, lateRaw, work, ot, short: b != null ? Math.max(0, C.hoursPerDay*60 - span) : 0, miss: b == null ? 'out' : ''});
+      const H = e ? hrsOf(e) * 60 : C.hoursPerDay * 60, work = Math.min(span, H), ot = Math.min(Math.max(0, span - H), (C.maxOT ?? 3) * 60);
+      dd.push({d, in:`${pad(Math.floor(a/60))}:${pad(a%60)}`, out: b != null ? `${pad(Math.floor(b/60)%24)}:${pad(b%60)}` : '—', late, lateRaw, work, ot, short: b != null ? Math.max(0, H - span) : 0, miss: b == null ? 'out' : ''});
     });
     return {key, name:p.name, e, oid: e ? (outletOn(e, ds.at(-1)) || curOutlet(e)) : '', days:dd, late:dd.reduce((t,x)=>t+x.late,0), lateRaw:dd.reduce((t,x)=>t+(x.lateRaw||0),0), work:dd.reduce((t,x)=>t+x.work,0), ot:dd.reduce((t,x)=>t+x.ot,0)};
   }).filter(r => r.days.length).sort((a,b) => (a.e?0:1) - (b.e?0:1) || String(outlet(a.oid)?.name || '').localeCompare(String(outlet(b.oid)?.name || '')) || a.key.localeCompare(b.key));
@@ -1263,7 +1267,7 @@ function vSettings(){
 
 function vVersion(){
   return `<div class="ph"><div><h1>Versi</h1><p>Prototaip diuji di sini dahulu. Bila diluluskan, versi yang sama diterbitkan ke app live.</p></div></div>
-  <div class="card vers"><h2 style="font-size:22px">v2.3 — 23 Dis 2026</h2><ul><li>Maklumat pekerja: medan baharu Person ID (NgTeco) menggantikan nama di mesin — senarai pekerja tunjuk Person ID. Import padankan ikut Person ID dahulu, dan isi sendiri bila padanan dibuat.</li><li>Import NgTeco: Timecard Report (punch harian) & Attendance Report (ringkasan sebulan) — pilih kedua-dua sekali. Sistem kesan tempoh 26–25, padankan ikut Person ID / nama, dan susun ikut cawangan.</li><li>Semua export: fail dijana dahulu (muat saiz A4, jadual lebar dikecilkan supaya semua lajur masuk), kemudian pilih Kongsi (WhatsApp) atau Simpan. Excel pun sama.</li><li>Pratonton cetak: butang "Kongsi PDF (WhatsApp)" — PDF A4 terus dijana, pilih WhatsApp dari senarai kongsi. Di komputer: muat turun PDF.</li><li>Privasi gaji: SV & ASV hanya nampak gaji staf biasa — gaji sesama SV / ASV disembunyikan (senarai gaji, slip, eksport, laporan caruman, borang pekerja). Manager ke atas nampak semua.</li><li>Paparan "Ikut pekerja": tekan nama → kalender pekerja itu terbuka (satu pada satu masa) — kerja / off / MC / cuti setiap hari, tekan tarikh untuk tukar.</li><li>Butang tukar paparan: Kalendar / Off day pekerja. Off day pekerja = senarai nama outlet, tekan butang kanan, pilih hari off tetap. Kalendar untuk ubah hari tertentu sahaja.</li><li>Jadual tidak dikunci — SV / ASV sentiasa boleh ubah (perubahan selepas gaji disahkan dicatat). Senarai hari dipecah: Kerja / Off-cuti. Tekan nama (⚙) untuk tetapkan hari off tetap. MC tanpa sijil = UPL sehingga sijil dihantar. AL mesti dimohon sekurang-kurangnya sehari awal. Notifikasi bila jadual tak padan dengan mesin.</li><li>Roster & kehadiran digabung jadi satu tab "Jadual & kehadiran" — kalendar sahaja (paparan jadual panjang dibuang). Tiada bahagian kerja.</li><li>Tekan tarikh → senarai nama di sebelah kanan (bawah di telefon): tukar status hari itu (Kerja / Off / MC / UPL / EL / AL / PH…) dan pilih hari off tetap seminggu (satu hari) — kalendar terus dikemas kini.</li><li>Cetak A4 jadual kerja (siapa off / cuti setiap hari).</li><li>Tempoh gaji: buka buku 26 hb, tutup buku 25 hb (cth. Januari = 26 Dis – 25 Jan). Bayaran gaji 26 hb hingga 1 hb bulan berikutnya — ditunjuk di halaman Gaji & slip.</li><li>Bahagian kerja (tiada syif, semua 12 jam): Kebersihan · Cashier · Penyediaan makanan makan di kedai · Penyediaan makanan bungkus · Goreng · Sambal & sayur · Pembantu dapur.</li><li>Roster: senarai nama di bawah kalendar dengan butang hari (Isn–Ahd) — tekan untuk tetapkan hari off tetap, terus isi sebulan. Selebihnya manual di kalendar.</li><li>Laporan kehadiran: butang Muat turun Excel (.xlsx — helaian Kehadiran + Cuti) dan PDF.</li><li>Pekerja asing: tiada MC / EL / AL — tidak kerja dikira UPL (tanpa gaji). Butang kehadiran mereka hanya ✓ / O / UPL / TH / PH.</li><li>Butang muat semula kini memulakan semula app dari awal (simpan dahulu, ambil versi & data terkini).</li><li>Kehadiran: 3 cara isi — ikut roster (automatik), import fail mesin (bukti sokongan) atau key in manual.</li><li>Semakan sistem vs mesin: lewat (keutamaan), hari kerja tiada punch, punch pada hari off / cuti, kurang jam — betulkan terus (Tidak hadir / Hadir / Off / Tukar ke kerja).</li></ul></div>
+  <div class="card vers"><h2 style="font-size:22px">v2.3 — 23 Dis 2026</h2><ul><li>Potongan gaji (lewat, PCB, pendahuluan, kerosakan, denda, lain-lain) — setiap pendahuluan / potongan wajib ada keterangan bertulis & gambar sokongan — diubah oleh akauntan & area manager sebelum slip dikeluarkan; SV boleh ubah minit lewat sahaja. Wajib tulis sebab.</li><li>Formula gaji ringkas: kadar sehari = gaji pokok ÷ 26; sejam = ÷ 7.5 jam (SV 8, ASV 12). OT ×1.5 dari gaji pokok, maks 3 jam sehari. Pekerja asing: gaji harian × hari bekerja (dikira sebulan), OT tetap RM7.60/jam, tiada KWSP / PERKESO / SIP / AL. Potongan lewat ikut fail mesin (boleh ubah manual). Pakej gaji: staf lokal, SV, ASV, asing, leader asing. Kerja khas (luar waktu) oleh area manager — dibayar ikut jam.</li><li>Maklumat pekerja: medan baharu Person ID (NgTeco) menggantikan nama di mesin — senarai pekerja tunjuk Person ID. Import padankan ikut Person ID dahulu, dan isi sendiri bila padanan dibuat.</li><li>Import NgTeco: Timecard Report (punch harian) & Attendance Report (ringkasan sebulan) — pilih kedua-dua sekali. Sistem kesan tempoh 26–25, padankan ikut Person ID / nama, dan susun ikut cawangan.</li><li>Semua export: fail dijana dahulu (muat saiz A4, jadual lebar dikecilkan supaya semua lajur masuk), kemudian pilih Kongsi (WhatsApp) atau Simpan. Excel pun sama.</li><li>Pratonton cetak: butang "Kongsi PDF (WhatsApp)" — PDF A4 terus dijana, pilih WhatsApp dari senarai kongsi. Di komputer: muat turun PDF.</li><li>Privasi gaji: SV & ASV hanya nampak gaji staf biasa — gaji sesama SV / ASV disembunyikan (senarai gaji, slip, eksport, laporan caruman, borang pekerja). Manager ke atas nampak semua.</li><li>Paparan "Ikut pekerja": tekan nama → kalender pekerja itu terbuka (satu pada satu masa) — kerja / off / MC / cuti setiap hari, tekan tarikh untuk tukar.</li><li>Butang tukar paparan: Kalendar / Off day pekerja. Off day pekerja = senarai nama outlet, tekan butang kanan, pilih hari off tetap. Kalendar untuk ubah hari tertentu sahaja.</li><li>Jadual tidak dikunci — SV / ASV sentiasa boleh ubah (perubahan selepas gaji disahkan dicatat). Senarai hari dipecah: Kerja / Off-cuti. Tekan nama (⚙) untuk tetapkan hari off tetap. MC tanpa sijil = UPL sehingga sijil dihantar. AL mesti dimohon sekurang-kurangnya sehari awal. Notifikasi bila jadual tak padan dengan mesin.</li><li>Roster & kehadiran digabung jadi satu tab "Jadual & kehadiran" — kalendar sahaja (paparan jadual panjang dibuang). Tiada bahagian kerja.</li><li>Tekan tarikh → senarai nama di sebelah kanan (bawah di telefon): tukar status hari itu (Kerja / Off / MC / UPL / EL / AL / PH…) dan pilih hari off tetap seminggu (satu hari) — kalendar terus dikemas kini.</li><li>Cetak A4 jadual kerja (siapa off / cuti setiap hari).</li><li>Tempoh gaji: buka buku 26 hb, tutup buku 25 hb (cth. Januari = 26 Dis – 25 Jan). Bayaran gaji 26 hb hingga 1 hb bulan berikutnya — ditunjuk di halaman Gaji & slip.</li><li>Bahagian kerja (tiada syif, semua 12 jam): Kebersihan · Cashier · Penyediaan makanan makan di kedai · Penyediaan makanan bungkus · Goreng · Sambal & sayur · Pembantu dapur.</li><li>Roster: senarai nama di bawah kalendar dengan butang hari (Isn–Ahd) — tekan untuk tetapkan hari off tetap, terus isi sebulan. Selebihnya manual di kalendar.</li><li>Laporan kehadiran: butang Muat turun Excel (.xlsx — helaian Kehadiran + Cuti) dan PDF.</li><li>Pekerja asing: tiada MC / EL / AL — tidak kerja dikira UPL (tanpa gaji). Butang kehadiran mereka hanya ✓ / O / UPL / TH / PH.</li><li>Butang muat semula kini memulakan semula app dari awal (simpan dahulu, ambil versi & data terkini).</li><li>Kehadiran: 3 cara isi — ikut roster (automatik), import fail mesin (bukti sokongan) atau key in manual.</li><li>Semakan sistem vs mesin: lewat (keutamaan), hari kerja tiada punch, punch pada hari off / cuti, kurang jam — betulkan terus (Tidak hadir / Hadir / Off / Tukar ke kerja).</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.2 — 23 Dis 2026</h2><ul><li>Pekerja: butang simbol Ubah / Pindah / Resign di setiap baris.</li><li>Gaji: elaun & insentif fleksibel (banyak item, RM tetap, % jualan cawangan, KPI Hub), item bulan ini sahaja, jualan cawangan.</li><li>Roster bentuk kalendar mesra telefon — tiada syif (kerja 12 jam tetap), susun ikut bahagian kerja (Cashier, Hidangan, Pembungkusan, Goreng, Sambal & sayur, Nasi / pembantu, Kebersihan); tetapkan hari off & bahagian sekaligus, cetak kalendar A4. Roster & kehadiran bersambung dua hala. Satu butang tekan-untuk-tukar setiap orang.</li><li>Import mesin: padan ikut nama di mesin (nama pendek) & ingat padanan; rekod ikut outlet; laporan individu penuh dengan outlet bertugas.</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.1 — 23 Dis 2026</h2><ul><li>Nama app & sistem ditukar kepada <b>Artisan Krew (AK)</b>. Daftar akaun sendiri dengan kelulusan atasan; jawatan ikut pejabat / cawangan.</li></ul></div>
   <div class="card vers" style="margin-top:16px"><h2 style="font-size:22px">v2.0 prototaip — 22 Dis 2026</h2><p class="note" style="margin-top:0">Sistem dalaman diubah ikut "Rangka Sistem HR Ayam Gepuk Artisan". Rupa app kekal.</p><ul>
@@ -1579,6 +1583,7 @@ function perkesoBase(W, R){
   const band = Math.ceil(W / 100 - 1e-9) * 100; return band - 50;
 }
 function statutory(Wk, Wp, set, age, lindung, R){
+  if (set === 'foreign') return {kwspEe:0, kwspEr:0, socsoEe:0, socsoEr:0, sipEe:0, sipEr:0, lindungEe:0, base:0};
   const k = kwsp(Wk, set, age, R), B = perkesoBase(Wp, R);
   const pe = B ? floor5(B * R.socsoEe / 100) : 0, pr = B ? floor5(B * R.socsoEr / 100) : 0;
   const se = set === 'foreign' || !B ? 0 : floor5(B * R.sipEe / 100), sr = set === 'foreign' || !B ? 0 : floor5(B * R.sipEr / 100);
@@ -1586,21 +1591,23 @@ function statutory(Wk, Wp, set, age, lindung, R){
   return {kwspEe:k.ee, kwspEr:k.er, socsoEe:pe, socsoEr:pr, sipEe:se, sipEr:sr, lindungEe:li, base:B};
 }
 // Item gaji: [kod, label, masuk kadar OT, kena KWSP, kena PERKESO/SIP]
-const ITEMS0 = [['basic','Gaji pokok',1,1,1],['allow','Elaun tetap',1,1,1],['travel','Elaun perjalanan',0,0,0],['ot','OT',0,0,1],['rest','Kerja hari rehat',0,0,1],['ph','Kerja PH',0,0,1],['incentive','Insentif',0,1,1],['kpi','Elaun KPI',0,1,1],['attend','Elaun kehadiran',0,1,1],['bonus','Bonus tahunan',0,1,0],['alpay','Baki AL dibayar',0,1,1],['adjust','Pelarasan',0,1,1]];
+const ITEMS0 = [['xh','Kerja khas (luar waktu)',0,1,1],['basic','Gaji pokok',1,1,1],['allow','Elaun tetap',1,1,1],['travel','Elaun perjalanan',0,0,0],['ot','OT',0,0,1],['rest','Kerja hari rehat',0,0,1],['ph','Kerja PH',0,0,1],['incentive','Insentif',0,1,1],['kpi','Elaun KPI',0,1,1],['attend','Elaun kehadiran',0,1,1],['bonus','Bonus tahunan',0,1,0],['alpay','Baki AL dibayar',0,1,1],['adjust','Pelarasan',0,1,1]];
 /* in: {basic, allow, travel, incentive, bonus, attend, adjust, otH, rest:[jam..], ph:[jam..], upl, th, shortMin, alDays, dim, set, age, lindung, otOk, pcb, advance, other, prorateDays}
    R: kadar (rateSet) */
 function payCalc(i, R, items = ITEMS0){
   const F = Object.fromEntries(items.map(x => [x[0], x]));
-  const upah = (i.basic || 0) + (i.allow || 0) + (i.otExtra || 0), daily = upah / R.workDays, hourly = daily / R.hoursDay;
+  const upah = (i.basic || 0) + (i.allow || 0) + (i.otExtra || 0), daily = i.dayRate ? i.dayRate : upah / R.workDays, hourly = daily / (i.hrs || R.hoursDay), otHr = i.otFixed || hourly * R.otMult;
   const GRP = {basic:'basic', allow:'allow', travel:'allow', ot:'ot', rest:'ot', ph:'ot'};
   const L = []; const add = (k, label, amt, qty) => { if (amt) L.push({k, label, amt: r2x(amt), qty, grp: GRP[k] || 'other'}); };
   let basic = i.basic || 0, allow = i.allow || 0;
   if (i.prorateDays != null && i.dim) { basic = basic / i.dim * i.prorateDays; allow = allow / i.dim * i.prorateDays; }
-  add('basic', 'Gaji pokok', basic, i.prorateDays != null ? `${i.prorateDays}/${i.dim} hari` : '');
+  if (i.dayRate) add('basic', 'Gaji harian', i.dayRate * (i.daysPaid || 0), `${i.daysPaid || 0} hari bekerja × RM${r2x(i.dayRate)}`);
+  else add('basic', 'Gaji pokok', basic, i.prorateDays != null ? `${i.prorateDays}/${i.dim} hari` : '');
   add('allow', 'Elaun tetap', allow);
   add('travel', 'Elaun perjalanan', i.travel || 0);
-  if (i.otOk !== false) add('ot', 'OT hari biasa', hourly * R.otMult * (i.otH || 0), `${r2x(i.otH||0)} jam × RM${r2x(hourly*R.otMult)}`);
-  let rest = 0; (i.rest || []).forEach(h => { rest += h <= 4 ? R.restHalf * daily : h <= 8 ? R.restFull * daily : R.restFull * daily + hourly * R.restOt * (h - 8); });
+  if (i.otOk !== false) add('ot', 'OT hari biasa', otHr * (i.otH || 0), `${r2x(i.otH||0)} jam × RM${r2x(otHr)}${i.otFixed ? ' (kadar tetap)' : ''}`);
+  add('xh', 'Kerja khas (luar waktu / pemindahan)', hourly * (i.xh || 0), i.xh ? `${r2x(i.xh)} jam × RM${r2x(hourly)}` : '');
+  let rest = 0; (i.rest || []).forEach(h => { rest += h <= 4 ? R.restHalf * daily : h <= 8 ? R.restFull * daily : R.restFull * daily + (i.otFixed || hourly * R.restOt) * (h - 8); });
   add('rest', 'Kerja hari rehat', rest, (i.rest||[]).length ? `${i.rest.length} hari` : '');
   let ph = 0; (i.ph || []).forEach(h => { ph += h <= 8 ? R.phMult * daily : R.phMult * daily + hourly * R.phOt * (h - 8); });
   add('ph', 'Kerja PH', ph, (i.ph||[]).length ? `${i.ph.length} hari` : '');
@@ -1612,26 +1619,27 @@ function payCalc(i, R, items = ITEMS0){
   add('adjust', 'Pelarasan', i.adjust || 0);
   (i.extra || []).forEach(x => { if (x.amt) L.push({k: x.k, label: x.label, amt: r2x(x.amt), qty: x.qty || '', f: x.f, grp: x.grp || 'other'}); });
   const D = [];
-  const uplAmt = r2x(upah / (i.dim || 30) * ((i.upl || 0) + (i.th || 0))), shortAmt = r2x(hourly / 60 * (i.shortMin || 0));
+  const uplAmt = i.dayRate ? 0 : r2x(upah / (i.dim || 30) * ((i.upl || 0) + (i.th || 0))), shortAmt = r2x(hourly / 60 * (i.shortMin || 0)), lateAmt = r2x(hourly / 60 * (i.lateMin || 0));
   const earn = L.reduce((t, x) => t + x.amt, 0);
   const sumFlag = idx => L.filter(x => x.f ? x.f[idx - 2] : F[x.k]?.[idx]).reduce((t, x) => t + x.amt, 0);
-  const Wk = sumFlag(3) - uplAmt - shortAmt, Wp = sumFlag(4) - uplAmt - shortAmt;
+  const Wk = sumFlag(3) - uplAmt - shortAmt - lateAmt, Wp = sumFlag(4) - uplAmt - shortAmt - lateAmt;
   const st = statutory(Wk, Wp, i.set, i.age || 30, i.lindung, R);
-  const gross = r2x(earn - uplAmt - shortAmt);
+  const gross = r2x(earn - uplAmt - shortAmt - lateAmt);
   if (uplAmt) D.push({k:'upl', label:`UPL / TH ${(i.upl||0)+(i.th||0)} hari`, amt: uplAmt});
   if (shortAmt) D.push({k:'short', label:`Jam kurang ${i.shortMin} minit`, amt: shortAmt});
+  if (lateAmt) D.push({k:'late', label:`Lewat masuk kerja ${i.lateMin} minit`, amt: lateAmt});
   const SD = [['kwsp', 'KWSP', st.kwspEe], ['perkeso', 'PERKESO', st.socsoEe], ['sip', 'SIP', st.sipEe], ['lindung', 'LINDUNG 24 Jam', st.lindungEe], ['pcb', 'PCB', i.pcb || 0], ['advance', 'Pendahuluan gaji', i.advance || 0], ['other', 'Potongan lain', i.other || 0], ...(i.extraDed || []).map((x, n) => ['xd' + n, x.label, x.amt])].filter(x => x[2]).map(([k, label, amt]) => ({k, label, amt: r2x(amt)}));
   const ded = SD.reduce((t, x) => t + x.amt, 0);
   const net = r2x(gross - ded), cost = r2x(gross + st.kwspEr + st.socsoEr + st.sipEr);
-  const capHit = (ded + uplAmt + shortAmt) > earn * (R.dedCap / 100);
-  return {L, D: [...D, ...SD], earn: r2x(earn), uplAmt, shortAmt, gross, ded: r2x(ded), net, cost, st, daily, hourly, Wk: r2x(Wk), Wp: r2x(Wp), capHit};
+  const capHit = (ded + uplAmt + shortAmt + lateAmt) > earn * (R.dedCap / 100);
+  return {L, D: [...D, ...SD], earn: r2x(earn), uplAmt, shortAmt, lateAmt, gross, ded: r2x(ded), net, cost, st, daily, hourly, Wk: r2x(Wk), Wp: r2x(Wp), capHit};
 }
 const RATES0 = [
-  ['workDays','Hari kerja sebulan (pembahagi kadar sehari)','all',26],['hoursDay','Jam biasa sehari','all',8],['otMult','OT hari biasa (× kadar sejam)','all',1.5],
+  ['workDays','Hari kerja sebulan (pembahagi kadar sehari — 6 hari seminggu)','all',26],['hoursDay','Jam biasa sehari (staf)','all',7.5],['otRateF','Kadar OT pekerja asing (RM sejam, tetap)','foreign',7.6],['otMult','OT hari biasa (× kadar sejam)','all',1.5],
   ['restHalf','Kerja hari rehat ≤ 4 jam (× kadar sehari)','all',0.5],['restFull','Kerja hari rehat > 4 hingga 8 jam (× kadar sehari)','all',1],['restOt','OT hari rehat > 8 jam (× kadar sejam)','all',2],
   ['phMult','Kerja PH (tambah × kadar sehari)','all',2],['phOt','OT PH > 8 jam (× kadar sejam)','all',3],
   ['kwspLee','KWSP pekerja %','local',11],['kwspLer','KWSP majikan % (gaji ≤ RM5,000)','local',13],['kwspLer2','KWSP majikan % (gaji > RM5,000)','local',12],['kwsp60er','KWSP majikan % (umur 60+)','local',4],
-  ['kwspFee','KWSP pekerja %','foreign',2],['kwspFer','KWSP majikan %','foreign',2],
+  ['kwspFee','KWSP pekerja %','foreign',0],['kwspFer','KWSP majikan %','foreign',0],
   ['socsoEe','PERKESO pekerja %','all',0.5],['socsoEr','PERKESO majikan %','all',1.75],['socsoCap','Siling gaji PERKESO / SIP (RM)','all',6000],
   ['sipEe','SIP pekerja %','local',0.2],['sipEr','SIP majikan %','local',0.2],['lindung','LINDUNG 24 Jam pekerja %','all',0.75],
   ['minWage','Gaji pokok minimum (RM sebulan)','all',1700],['grace','Tempoh ihsan lewat (minit)','all',10],['maxDay','Had jam kerja sehari termasuk OT','all',12],
@@ -1653,11 +1661,14 @@ const hrsSince = ts => ts ? (Date.now() - Date.parse(ts)) / 36e5 : 0;
 const lvTs = l => l.ts || (l.at + 'T09:00:00');
 
 /* ---------- Gaji ---------- */
-const PAYT = {fixed:'RM tetap', sales:'% jualan cawangan', kpi:'KPI Hub — penuh jika capai minimum', kpiPct:'KPI Hub — ikut skor %'};
+const PAYT = {fixed:'RM tetap', att:'Kehadiran penuh (tiada cuti sebulan)', sales:'% jualan bersih cawangan', kpi:'KPI outlet — penuh jika capai minimum', kpiPct:'KPI outlet — ikut skor %'};
+const hrsOf = (e, R = rateAt()) => +e.hrsDay || ({sv: 8, asv: 12})[posRole(e)] || R.hoursDay || 7.5;
+const attFull = (P, e) => { const s = summary(P, e); return !['MC','EL','AL','UPL','TH','CK'].some(k => s.c[k]); };
 const salesOf = (P, oid) => S.sales?.[P]?.[oid]?.amount || 0;
 function itemsOf(e){ if (e.items) return e.items; const out = []; if (e.allow) out.push({id:'allow', kind:'allow', name:'Elaun tetap', type:'fixed', value:e.allow}); if (e.kpiAllow) out.push({id:'kpi', kind:'inc', name:'Elaun KPI', type:'kpi', value:e.kpiAllow}); return out; }
-function itemAmt(it, P, oid){
+function itemAmt(it, P, oid, e){
   const k = kpiOf(P, oid), min = S.cfg.kpiMin ?? 75, v = +it.value || 0;
+  if (it.type === 'att') return e && attFull(P, e) ? v : 0;
   if (it.type === 'sales') return salesOf(P, oid) * v / 100;
   if (it.type === 'kpi') return k ? (k.score >= min ? v : 0) : v;
   if (it.type === 'kpiPct') return k ? v * k.score / 100 : 0;
@@ -1671,26 +1682,29 @@ function calcPay(P, e){
   const ph = adj.ph ?? phAuto, rest = adj.rest || [];
   const inP = ([d]) => ds.includes(d);
   const shortMin = Object.entries(r.daily).filter(inP).reduce((t, [, x]) => t + (x.short || 0), 0);
-  const lateDays = Object.entries(r.daily).filter(inP).filter(([, x]) => x.late > 0).length;
+  const lateDays = Object.entries(r.daily).filter(inP).filter(([, x]) => x.late > 0).length, lateAuto = Object.entries(r.daily).filter(inP).reduce((t, [, x]) => t + (x.late || 0), 0);
+  const lateMin = adj.lateMin ?? lateAuto, xh = Object.entries(r.xh || {}).filter(inP).reduce((t, [, x]) => t + (+x.h || 0), 0);
   const attend = R.attend && !s.late && !lateDays ? R.attend : 0;
   const first = ds[0], last = ds.at(-1);
   let prorateDays = null; if (e.start > first && e.start <= last) prorateDays = ds.filter(d => d >= e.start).length;
   if (e.endDate && e.endDate >= first && e.endDate < last) prorateDays = ds.filter(d => d >= (e.start > first ? e.start : first) && d <= e.endDate).length;
-  const alDays = adj.alDays ?? (m === 12 ? Math.max(0, alInfo(e, y).bal) : 0), set = e.foreign ? 'foreign' : 'local';
+  const alDays = adj.alDays ?? (m === 12 && !e.foreign ? Math.max(0, alInfo(e, y).bal) : 0), set = e.foreign ? 'foreign' : 'local';
   const ov = adj.ov || {}, its = itemsOf(e), extra = [], extraDed = [], itemRows = []; let otExtra = 0, offN = 0;
-  its.forEach(it => { const auto = r2x(itemAmt(it, P, oid)), off = !!ov[it.id]?.off, fixedAllow = it.kind === 'allow' && it.type === 'fixed';
+  its.forEach(it => { const auto = r2x(itemAmt(it, P, oid, e)), off = !!ov[it.id]?.off, fixedAllow = it.kind === 'allow' && it.type === 'fixed';
     let amt = off ? 0 : auto; if (off) offN++;
-    if (fixedAllow && !off) { otExtra += amt; if (prorateDays != null) amt = amt / dim * prorateDays; }
-    const tag = it.type === 'sales' ? ` (${it.value}% × jualan ${rm(salesOf(P, oid))})` : it.type === 'kpi' || it.type === 'kpiPct' ? (k ? ` (KPI ${k.score})` : ' (tiada skor KPI)') : '';
+    if (fixedAllow && !off && prorateDays != null) amt = amt / dim * prorateDays;
+    const tag = it.type === 'att' ? (auto ? '' : ' (ada cuti — tidak layak)') : it.type === 'sales' ? ` (${it.value}% × jualan ${rm(salesOf(P, oid))})` : it.type === 'kpi' || it.type === 'kpiPct' ? (k ? ` (KPI ${k.score})` : ' (tiada skor KPI)') : '';
     itemRows.push({it, auto, off, amt: r2x(amt)});
     extra.push({k: 'x_' + it.id, label: it.name + tag, amt, qty: off ? 'tidak dibayar bulan ini' : '', f: fixedAllow ? [1,1,1] : [0,1,1], grp: it.kind === 'allow' ? 'allow' : 'other'}); });
+  (adj.ded || []).forEach(x => { const a = +x.amt || 0; if (a) extraDed.push({label: `${DEDT[x.type] || 'Potongan'}${x.name && x.name !== DEDT[x.type] ? ': ' + x.name : ''}`, amt: a}); });
   (adj.one || []).forEach((x, n) => { const a = +x.amt || 0; if (!a) return; if (x.kind === 'ded') extraDed.push({label: x.name || 'Potongan', amt: a});
     else extra.push({k: 'o_' + n, label: x.name || 'Item', amt: a, f: x.kind === 'bonus' ? [0,1,0] : [0,1,1], grp: x.kind === 'allow' ? 'allow' : 'other'}); });
-  const x = payCalc({basic: e.basic || 0, allow: 0, otExtra, extra, extraDed, travel: adj.travel || 0, incentive: adj.incentive || 0, bonus: adj.bonus || 0, attend, kpi: 0, adjust: adj.adjust || 0,
-    otH: (s.ot || 0) / 60, rest, ph, upl: s.c.UPL, th: s.c.TH || 0, shortMin, alDays, dim, set, age: ageOf(e, end), lindung: e.lindung === 'Ya', otOk: e.otOk !== false,
+  const dayRate = e.foreign ? (+e.dayRate || (e.basic ? (e.basic || 0) / R.workDays : 0)) : 0, daysPaid = e.foreign ? ds.filter(d => d >= e.start && d <= TODAY && outletOn(e, d) === oid && (attCode(P, e, d) || 'W') === 'W' && !hol(d)).length : 0;
+  const x = payCalc({dayRate, daysPaid, basic: e.foreign ? 0 : e.basic || 0, allow: 0, otExtra, extra, extraDed, travel: adj.travel || 0, incentive: adj.incentive || 0, bonus: adj.bonus || 0, attend, kpi: 0, adjust: adj.adjust || 0,
+    otH: Math.min((s.ot || 0) / 60, ds.length * (S.cfg.maxOT ?? 3)), rest, ph, upl: s.c.UPL, th: s.c.TH || 0, shortMin, lateMin, xh, hrs: hrsOf(e, R), otFixed: e.foreign ? (+e.otRate || R.otRateF || 0) : 0, alDays, dim, set, age: ageOf(e, end), lindung: e.lindung === 'Ya', otOk: e.otOk !== false,
     pcb: adj.pcb || 0, advance: adj.advance || 0, other: adj.other || 0, prorateDays}, R, S.items || ITEMS0);
-  return Object.assign(x, {s, R, adj, its, itemRows, offN, kpiNote: adj.kpiNote || '', basic: e.basic || 0, ph, rest, shortMin, alDays, dim, prorateDays, set,
-    belowMin: (e.basic || 0) < R.minWage && (e.payType || 'Bulanan') === 'Bulanan', otOver: (s.ot || 0) / 60 > R.otMax, otWarn: (s.ot || 0) / 60 > R.otWarn});
+  return Object.assign(x, {s, R, adj, its, itemRows, offN, kpiNote: adj.kpiNote || '', basic: e.basic || 0, ph, rest, shortMin, lateMin, lateAuto, xh, alDays, dim, prorateDays, set,
+    dayRate, daysPaid, belowMin: !e.foreign && (e.basic || 0) < R.minWage && (e.payType || 'Bulanan') === 'Bulanan', otOver: (s.ot || 0) / 60 > R.otMax, otWarn: (s.ot || 0) / 60 > R.otWarn});
 }
 const payTbl = (title, L, tot, neg) => `<table><thead><tr><th>${title}</th><th class="num">RM</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.label)}${x.qty?`<div class="note" style="margin:0">${esc(x.qty)}</div>`:''}</td><td class="num">${neg?'−':''}${rm(x.amt)}</td></tr>`).join('') || '<tr><td colspan="2" class="mut">—</td></tr>'}${tot ? `<tr><td><b>${tot[0]}</b></td><td class="num"><b>${rm(tot[1])}</b></td></tr>` : ''}</tbody></table>`;
 function payLines(p){
@@ -1768,11 +1782,15 @@ function payItemSheet(eid){
   const why = ps.st !== 'draf' ? 'Gaji sudah dihantar — pulangkan ke draf untuk ubah.' : me().emp === e.id ? 'Tidak boleh ubah gaji sendiri.' : empLvl(e) >= LVL() && LVL() < 5 ? `Gaji ${LVLN[empLvl(e)] || ''} dikira peringkat lebih tinggi.` : '';
   const d = dialog(`<h2>${esc(e.sys)} · ${periodLabel(P)}</h2><p class="note" style="margin:0">${esc(e.pos)} · ${esc(outlet(oid)?.name || '')} · ${e.foreign ? 'asing' : 'lokal'} · OT ${hmShort(p.s.ot)||'0'} · UPL ${p.s.c.UPL} · TH ${p.s.c.TH||0}${why?` · <span class="warn">${why}</span>`:''}</p>
     <div class="slip" style="padding:12px;max-width:none">${payLines(p)}</div>
-    <details class="sec" open><summary>Elaun & insentif tetap — setiap bulan</summary><p class="note" style="margin:4px 0 8px">Elaun RM tetap masuk kadar OT & dipotong prorata. Insentif boleh RM tetap, % jualan ${esc(outlet(oid)?.name || 'cawangan')} (${rm(salesOf(P, oid))}), atau dari skor KPI Hub${kpiOf(P, oid) ? ` (${kpiOf(P, oid).score}/100)` : ' (belum ada skor)'}. Nyahtanda "bayar" untuk tahan bulan ini sahaja.</p>
+    <button type="button" class="btn" data-act="dedOpen" data-e="${e.id}">Potongan gaji${dedCan(P, oid, e).any ? ' — ubah' : ''}</button>
+    ${ed ? `<details class="sec" open><summary>Pakej gaji ikut jawatan</summary><p class="note" style="margin:4px 0 8px">Tekan untuk isi gaji pokok, jam kerja & elaun mengikut pakej. Boleh ubah selepas itu.</p><div class="pkg">${Object.entries(PKG).filter(([, x]) => !!x.foreign === !!e.foreign).map(([k, x]) => `<button type="button" class="btn sm" data-act="pkgApply" data-e="${e.id}" data-k="${k}">${x.name}</button>`).join('')}</div>
+      <div class="g2" style="margin-top:8px">${f('hrsDay', 'Jam kerja biasa sehari', e.hrsDay, `auto: ${hrsOf(e, p.R)}`)}${e.foreign ? f('dayRate', 'Gaji harian (RM sehari)', e.dayRate, e.basic ? `auto: RM${r2x(e.basic / p.R.workDays)}` : 'cth: 65') + f('otRate', 'Kadar OT (RM sejam)', e.otRate, `auto: RM${p.R.otRateF}`) : ''}</div>
+</details>` : ''}
+    <details class="sec" open><summary>Elaun & insentif tetap — setiap bulan</summary><p class="note" style="margin:4px 0 8px">OT dikira dari gaji pokok sahaja. Elaun RM tetap dipotong prorata. Insentif boleh RM tetap, % jualan ${esc(outlet(oid)?.name || 'cawangan')} (${rm(salesOf(P, oid))}), atau dari skor KPI Hub${kpiOf(P, oid) ? ` (${kpiOf(P, oid).score}/100)` : ' (belum ada skor)'}. Nyahtanda "bayar" untuk tahan bulan ini sahaja.</p>
       <div id="piList">${p.itemRows.map(r => piRow(r.it, r.amt, r.off, ed)).join('') || '<p class="note" data-empty>Belum ada elaun / insentif tetap.</p>'}</div>${ed ? '<button type="button" class="btn sm" data-act="piAdd">+ Tambah elaun / insentif</button>' : ''}</details>
     <details class="sec" ${(a.one||[]).length?'open':''}><summary>Item bulan ini sahaja</summary><div id="poList">${(a.one || []).map(x => poRow(x, ed)).join('')}</div>${ed ? '<button type="button" class="btn sm" data-act="poAdd">+ Tambah item</button>' : ''}</details>
     ${ed ? `<details class="sec"><summary>Hari rehat, PH, AL & potongan</summary><div class="g2">${f('rest','Kerja hari rehat — jam setiap hari',(a.rest||[]).join(', '),'cth: 4, 8')}${f('ph','Kerja PH — jam setiap hari',a.ph?a.ph.join(', '):'',`auto: ${p.ph.join(', ')||'tiada'}`)}</div>
-      ${f('alDays','Baki AL dibayar (hari)',a.alDays,`auto: ${p.alDays}`)}<div class="g2">${f('pcb','PCB (RM)',a.pcb)}${f('advance','Pendahuluan gaji (RM)',a.advance)}</div></details>
+      ${f('alDays','Baki AL dibayar (hari)',a.alDays,`auto: ${p.alDays}`)}</details>
       <label class="f">Nota / sebab perubahan<input name="note" value="${esc(a.kpiNote || '')}" placeholder="wajib jika tahan elaun / insentif"></label>` : ''}`,
     ed ? fd => { const n = k => { const v = String(fd.get(k) ?? '').trim(); return v === '' ? undefined : +v; }, lst = k => String(fd.get(k) || '').split(/[ ,;]+/).map(Number).filter(x => x > 0);
       const ids = fd.getAll('rid'), nm = fd.getAll('rname'), kd = fd.getAll('rkind'), tp = fd.getAll('rtype'), vl = fd.getAll('rval'), paid = new Set(fd.getAll('rpay'));
@@ -1784,7 +1802,8 @@ function payItemSheet(eid){
       e.items = items; e.allow = 0; e.kpiAllow = 0; a.ov = ov; a.kpiNote = note;
       const on = fd.getAll('oname'), ok = fd.getAll('okind'), oa = fd.getAll('oamt'); a.one = [];
       for (let i = 0; i < on.length; i++) { const amt = +String(oa[i]).trim(); if (String(on[i]).trim() && amt) a.one.push({name: String(on[i]).trim(), kind: ok[i], amt}); }
-      ['alDays','pcb','advance'].forEach(k => { const v = n(k); if (v === undefined || Number.isNaN(v)) delete a[k]; else a[k] = v; });
+      ['alDays'].forEach(k => { const v = n(k); if (v === undefined || Number.isNaN(v)) delete a[k]; else a[k] = v; });
+      ['hrsDay','otRate','dayRate'].forEach(k => { if (!fd.has(k)) return; const v = n(k); if (v === undefined || Number.isNaN(v)) delete e[k]; else e[k] = v; });
       a.rest = lst('rest'); const ph = String(fd.get('ph') || '').trim(); if (ph) a.ph = lst('ph'); else delete a.ph;
       ['incentive','travel','bonus','adjust','kpiOn'].forEach(k => delete a[k]);
       logAct(`ubah gaji ${e.sys} ${periodLabel(P)}: ${items.length} elaun/insentif tetap, ${a.one.length} item bulan ini`); toast('Disimpan — gaji dikira semula'); } : null);
@@ -1793,12 +1812,13 @@ function payItemSheet(eid){
 
 /* ---------- Kadar & formula (bertarikh) ---------- */
 function rateTests(){
-  const R = rateAt(TODAY), t = [];
-  const L = payCalc({basic:1800, allow:150, travel:50, incentive:120, otH:90, upl:1, shortMin:48, dim:30, set:'local', lindung:true}, R), F = payCalc({basic:1700, otH:90, dim:30, set:'foreign'}, R);
+  const R = Object.assign(rateAt(TODAY), {hoursDay: 7.5, otMult: 1.5, otRateF: 7.6, workDays: 26}), t = [];
+  const L = payCalc({basic:1800, otH:10, upl:1, lateMin:30, dim:30, set:'local'}, R), F = payCalc({dayRate:65, daysPaid:20, otH:10, otFixed:7.6, upl:3, dim:30, set:'foreign'}, R);
   const g = (x, k) => (x.L.find(y => y.k === k) || {}).amt || 0, sp = o => payCalc(Object.assign({basic:1950, dim:30, set:'local'}, o), R);
-  [['Lokal: OT',g(L,'ot'),1265.63],['Lokal: UPL',L.uplAmt,65],['Lokal: jam kurang',L.shortAmt,7.5],['Lokal: KWSP pekerja',L.st.kwspEe,220],['Lokal: KWSP majikan',L.st.kwspEr,260],['Lokal: PERKESO pekerja',L.st.socsoEe,16.25],['Lokal: PERKESO majikan',L.st.socsoEr,56.85],['Lokal: SIP',L.st.sipEe,6.5],['Lokal: LINDUNG',L.st.lindungEe,24.35],['Lokal: bersih',L.net,3046.03],['Lokal: kos majikan',L.cost,3636.48],
-   ['Asing: OT',g(F,'ot'),1103.37],['Asing: KWSP',F.st.kwspEe,34],['Asing: PERKESO pekerja',F.st.socsoEe,14.25],['Asing: PERKESO majikan',F.st.socsoEr,49.85],['Asing: LINDUNG',F.st.lindungEe,21.35],['Asing: bersih',F.net,2733.77],['Asing: kos majikan',F.cost,2887.22],
-   ['Hari rehat 4 jam',g(sp({rest:[4]}),'rest'),37.5],['Hari rehat 8 jam',g(sp({rest:[8]}),'rest'),75],['Hari rehat 10 jam',g(sp({rest:[10]}),'rest'),112.5],['PH 8 jam',g(sp({ph:[8]}),'ph'),150],['PH 11 jam',g(sp({ph:[11]}),'ph'),234.38],['UPL 1 hari (31 hari)',sp({upl:1,dim:31}).uplAmt,62.9],['AL dibayar 3 hari',g(sp({alDays:3}),'alpay'),225]]
+  [['Lokal: kadar sejam (1800 ÷ 26 ÷ 7.5)', r2x(L.hourly), 9.23], ['Lokal: OT 10 jam × 1.5', g(L,'ot'), 138.46], ['Lokal: UPL 1 hari', L.uplAmt, 60], ['Lokal: lewat 30 minit', L.lateAmt, 4.62],
+   ['SV 8 jam: kadar sejam (2500)', r2x(payCalc({basic:2500, hrs:8, dim:30, set:'local'}, R).hourly), 12.02], ['Asing: gaji harian 20 hari × RM65', g(F,'basic'), 1300], ['Asing: tiada potongan UPL', F.uplAmt, 0], ['Asing: OT 10 jam × RM7.60', g(F,'ot'), 76], ['Asing: KWSP', F.st.kwspEe, 0], ['Asing: PERKESO', F.st.socsoEe + F.st.socsoEr, 0], ['Asing: SIP', F.st.sipEe, 0], ['Asing: bersih', F.net, 1376],
+   ['Lokal: KWSP pekerja 11% (1950)', sp({}).st.kwspEe, 216], ['Hari rehat 4 jam', g(sp({rest:[4]}),'rest'), 37.5], ['Hari rehat 8 jam', g(sp({rest:[8]}),'rest'), 75], ['Hari rehat 10 jam', g(sp({rest:[10]}),'rest'), 115],
+   ['PH 8 jam', g(sp({ph:[8]}),'ph'), 150], ['PH 11 jam', g(sp({ph:[11]}),'ph'), 240], ['Kerja khas 4 jam (1950)', g(sp({xh:4}),'xh'), 40]]
    .forEach(([n, got, want]) => t.push({n, got, want, ok: Math.abs(got - want) < 0.005}));
   return t;
 }
@@ -1812,7 +1832,7 @@ function vRates(){
     ${ed ? `<div class="row"><button class="btn pri">Simpan perubahan bertarikh</button></div>` : ''}</form></section>
     <section class="card"><h2 style="font-size:22px;margin-bottom:6px">Item gaji</h2><p class="note" style="margin-top:0">Tanda sama ada item masuk kadar OT, kena KWSP, kena PERKESO / SIP.</p>
       <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Masuk kadar OT</th><th>KWSP</th><th>PERKESO / SIP</th></tr></thead><tbody>${(S.items || ITEMS0).map((x, i) => `<tr><td>${esc(x[1])}</td>${[2,3,4].map(j => `<td><input type="checkbox" data-item="${i}|${j}" ${x[j]?'checked':''} ${ed && !['basic'].includes(x[0])?'':'disabled'} style="width:20px;min-height:0" aria-label="${esc(x[1])}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></section>
-    <section class="card"><h2 style="font-size:22px;margin-bottom:6px">Ujian formula (bahagian 10 rangka)</h2><p class="${pass === t.length ? 'note' : 'warn'}" style="margin-top:0">${pass}/${t.length} kes sepadan dengan jawapan rangka${pass === t.length ? ' ✓' : ' — semak kadar'}</p>
+    <section class="card"><h2 style="font-size:22px;margin-bottom:6px">Ujian formula gaji</h2><p class="${pass === t.length ? 'note' : 'warn'}" style="margin-top:0">${pass}/${t.length} kes sepadan${pass === t.length ? ' ✓' : ' — semak kadar'}</p>
       <details><summary class="note" style="cursor:pointer">Lihat semua kes</summary><table class="stack"><tbody>${t.map(x => `<tr><td>${esc(x.n)}</td><td class="num">${rm(x.got)}</td><td class="num mut">${rm(x.want)}</td><td>${x.ok?'✓':'<b class="warn">✗</b>'}</td></tr>`).join('')}</tbody></table></details></section>
     <section class="card"><h2 style="font-size:22px;margin-bottom:6px">Sejarah perubahan kadar</h2>${hist.map(h => `<div class="lrow"><span><b>${fmtDate(h.from)}</b><div class="note">${Object.entries(h.v).map(([k, v]) => `${esc((RATES0.find(x => x[0] === k) || [k, k])[1])}: ${v}`).join(' · ')}</div></span><span class="note">${esc(h.by || 'asal')}</span></div>`).join('')}</section>`;
 }
@@ -2408,7 +2428,7 @@ function empCal(P, e, oid, locked){
   const cells = Array(lead).fill('<div class="ec pad"></div>').concat(ds.map(d => {
     const inn = d >= e.start && outletOn(e, d) === oid, k = inn ? (attCode(P, e, d) || 'W') : '', m = r.daily[d], wait = r.mcWait?.[d];
     if (!inn) return `<div class="ec na"><span class="dn">${+d.slice(8)}</span></div>`;
-    return `<button class="ec k-${k} ${d===TODAY?'tdy':''} ${hol(d)?'hol':''}" ${locked ? 'disabled' : `data-act="ecDay" data-e="${e.id}" data-d="${d}"`} aria-label="${d}: ${ATT_NAME[k] || k}"><span class="dn">${+d.slice(8)}</span><span class="cl">${EC_LBL[k] || k}${wait ? '*' : ''}</span>${m?.late ? `<span class="lt">${m.late}m</span>` : ''}</button>`; })).join('');
+    return `<button class="ec k-${k} ${d===TODAY?'tdy':''} ${hol(d)?'hol':''}" ${locked ? 'disabled' : `data-act="ecDay" data-e="${e.id}" data-d="${d}"`} aria-label="${d}: ${ATT_NAME[k] || k}"><span class="dn">${+d.slice(8)}</span><span class="cl">${EC_LBL[k] || k}${wait ? '*' : ''}</span>${r.xh?.[d] ? `<span class="xh">+${r.xh[d].h}j khas</span>` : ''}${m?.late ? `<span class="lt">${m.late}m</span>` : ''}</button>`; })).join('');
   const lv = ['O','MC','UPL','EL','AL','PH','CK','TH'].filter(x => s.c[x]).map(x => `<span class="k-${x}">${EC_LBL[x]} ${s.c[x]}</span>`).join('');
   return `<div class="ecw"><div class="ecs"><span class="k-W">Kerja ${workDaysOf(P, e, oid)}</span>${lv}</div>
     <div class="ech">${['Isn','Sel','Rab','Kha','Jum','Sab','Ahd'].map(x => `<span>${x}</span>`).join('')}</div><div class="ecg">${cells}</div>
@@ -2418,6 +2438,7 @@ function ecDaySheet(eid, d){
   const e = emp(eid), P = periodOf(d) || S.period, k = attCode(P, e, d) || 'W', CY = e.foreign ? ATT_CYC_F : ATT_CYC;
   sheet(`<h2 style="font-size:22px">${esc(e.sys)}</h2><p class="note" style="margin:0">${DAYF[new Date(d+'T00:00').getDay()]}, ${dShort(d)}${hol(d) ? ' · ' + esc(hol(d)) : ''}</p>
     <div class="ecpick">${CY.map(c => `<button class="k-${c} ${c===k?'on':''}" data-act="ecSet" data-e="${eid}" data-d="${d}" data-c="${c}">${c==='W'?'✓ Kerja':c==='O'?'Off':`${c} · ${ATT_NAME[c]}`}</button>`).join('')}</div>
+    ${LVL() >= 3 ? `<div class="xhb"><b>Kerja khas (luar waktu / pemindahan)</b><p class="note" style="margin:2px 0 8px">Area manager ke atas. Dibayar ikut jam × kadar sejam gaji pokok.</p><div class="g2"><label class="f">Jam<input id="xhH" inputmode="decimal" value="${recOf(P, e.id).xh?.[d]?.h || ''}" placeholder="cth: 4"></label><label class="f">Sebab / lokasi<input id="xhN" value="${esc(recOf(P, e.id).xh?.[d]?.note || '')}" placeholder="cth: bantu outlet Nilai"></label></div><button class="btn pri" data-act="xhSave" data-e="${eid}" data-d="${d}">Simpan kerja khas</button></div>` : (recOf(P, e.id).xh?.[d] ? `<p class="note">Kerja khas: ${recOf(P, e.id).xh[d].h} jam — ${esc(recOf(P, e.id).xh[d].note || '')}</p>` : '')}
     <button class="btn" data-x>Tutup</button>`);
 }
 document.addEventListener('click', ev => {
@@ -2554,6 +2575,86 @@ document.addEventListener('change', ev => {
   if (e && t.dataset.kind === 'sm') { if (!e.machineId && r.key) e.machineId = r.key; }
   if (e && t.dataset.kind === 'tc') { if (!e.mname && r.name) e.mname = r.name; if (!e.machineId && r.key) e.machineId = r.key; }
   render();
+}, true);
+
+
+/* ---------- Pakej gaji & kerja khas ---------- */
+const PKG = {
+  staf:   {name:'Staf lokal', items:[['Elaun kehadiran penuh','allow','att',50]]},
+  sv:     {name:'Supervisor', basic:2500, hrs:8, items:[['Elaun perjalanan','allow','fixed',150],['Elaun telefon','allow','fixed',50],['Elaun KPI outlet','inc','kpi',300],['Insentif jualan','inc','sales',0.07]]},
+  asv:    {name:'Asst supervisor', basic:1900, hrs:12, items:[['Elaun kehadiran penuh','allow','att',50],['Elaun KPI outlet','inc','kpi',150],['Insentif jualan','inc','sales',0.07]]},
+  asing:  {name:'Pekerja asing', foreign:true, items:[['Elaun kehadiran penuh','allow','att',50]]},
+  leader: {name:'Pekerja asing — leader', foreign:true, items:[['Elaun kehadiran penuh','allow','att',50],['Elaun leader','allow','fixed',200]]},
+};
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=pkgApply]'); if (!t) return; ev.v2done = true;
+  const e = emp(t.dataset.e), k = PKG[t.dataset.k]; if (!e || !k) return;
+  if (k.basic) e.basic = k.basic; if (k.hrs) e.hrsDay = k.hrs; else delete e.hrsDay;
+  e.items = k.items.map(([name, kind, type, value]) => ({id: uid(), kind, name, type, value})); e.allow = 0; e.kpiAllow = 0;
+  logAct(`pakej gaji ${k.name} untuk ${e.sys}`); save(); closeSheet(t.closest('dialog')); toast(`Pakej ${k.name} digunakan`); setTimeout(() => payItemSheet(e.id), 250);
+}, true);
+function xhSave(eid, d, h, note){
+  const e = emp(eid), P = periodOf(d) || S.period, r = recOf(P, e.id); r.xh ||= {};
+  if (h > 0) r.xh[d] = {h, note, by: me().name, at: TODAY}; else delete r.xh[d];
+  logAct(`kerja khas ${e.sys} ${dShort(d)}: ${h > 0 ? h + ' jam' : 'dibuang'}${note ? ' — ' + note : ''}`); save();
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=xhSave]'); if (!t) return; ev.v2done = true;
+  const dg = t.closest('dialog'), h = +(dg.querySelector('#xhH')?.value || 0), note = String(dg.querySelector('#xhN')?.value || '').trim();
+  if (h < 0 || h > 16 || Number.isNaN(h)) return toast('Jam tidak sah (0–16)');
+  if (h > 0 && !note) return toast('Tulis sebab / lokasi kerja khas');
+  xhSave(t.dataset.e, t.dataset.d, h, note); closeSheet(dg); toast(h > 0 ? `Kerja khas ${h} jam disimpan — dibayar ikut jam` : 'Kerja khas dibuang'); setTimeout(() => { const y = scrollY; render(); scrollTo(0, y); }, 200);
+}, true);
+
+
+/* ---------- Potongan gaji: akauntan & area manager (SV: minit lewat sahaja) ---------- */
+function dedCan(P, oid, e){
+  const st = payStOf(P, oid).st, open = ['draf','hantar','mgr'].includes(st), self = me().emp === e.id;
+  const full = open && !self && payVisible(e) && (me().role === 'akaun' || (LVL() >= 3 && (can('pay_mgr') || can('pay') || LVL() >= 5)));
+  const late = open && !self && payVisible(e) && (full || can('payroll'));
+  return {full, late, any: full || late, st};
+}
+const DEDT = {advance:'Pendahuluan gaji', damage:'Kerosakan barang', fine:'Denda', other:'Lain-lain'};
+const dedRow = (x = {}, ok = true) => `<div class="pir dedr" data-row><select name="dtype" ${ok ? '' : 'disabled'} aria-label="Jenis">${Object.entries(DEDT).map(([k, l]) => `<option value="${k}" ${(x.type || 'other') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  <input name="dname" value="${esc(x.name || '')}" placeholder="Keterangan bertulis, cth: pendahuluan 10 Dis" ${ok ? '' : 'disabled'} aria-label="Keterangan"><input name="damt" inputmode="decimal" value="${x.amt ?? ''}" placeholder="RM" ${ok ? '' : 'disabled'} aria-label="Jumlah">
+  <input type="hidden" name="dimg" value="${esc(x.img || '')}"><span class="dimg">${x.img && S.imgs[x.img] ? `<button type="button" class="btn sm" data-act="docView" data-k="${x.img}">📎 Lihat</button>` : '<span class="warn" style="font-size:12px">tiada gambar</span>'}</span>
+  ${ok ? `<label class="btn sm" style="cursor:pointer">📷 Gambar sokongan<input type="file" accept="image/*" data-dedimg hidden></label><button type="button" class="ib" data-act="dedDel" aria-label="Buang">✕</button>` : ''}</div>`;
+function dedSheet(eid){
+  const P = S.period, oid = S.outletSel, e = emp(eid), p = calcPay(P, e), a = p.adj, c = dedCan(P, oid, e);
+  const rows = [...(a.advance ? [{type:'advance', name:'Pendahuluan gaji', amt:a.advance}] : []), ...(a.ded || [])];
+  const f = (n, l, v, ph, ok) => `<label class="f">${l}<input name="${n}" ${ok ? '' : 'disabled'} inputmode="decimal" value="${v ?? ''}" placeholder="${ph || ''}"></label>`;
+  const why = !c.any ? (['lulus','bayar'].includes(c.st) ? 'Slip gaji sudah dikeluarkan — potongan tidak boleh diubah.' : 'Hanya akauntan & area manager boleh ubah potongan.') : !c.full ? 'Anda boleh ubah minit lewat sahaja. Potongan lain oleh akauntan / area manager.' : '';
+  const d = dialog(`<h2>Potongan gaji · ${esc(e.sys)}</h2><p class="note" style="margin:0">${periodLabel(P)} · ${esc(outlet(oid)?.name || '')}${why ? ` · <span class="warn">${why}</span>` : ''}</p>
+    <div class="g2">${f('lateMin', 'Lewat masuk kerja (minit)', a.lateMin, `auto dari fail mesin: ${p.lateAuto}`, c.late)}<div class="dlate"><span class="note">Potongan lewat</span><b style="font-size:18px">${rm(p.lateAmt || 0)}</b><span class="note">kadar sejam RM${r2x(p.hourly)}</span></div></div>
+    ${f('pcb', 'PCB (RM)', a.pcb, '', c.full)}
+    <div class="ios-h" style="margin:4px 0 0">Pendahuluan & potongan lain</div><p class="note" style="margin:0">Setiap potongan wajib ada keterangan bertulis dan gambar sokongan (resit, surat akuan, gambar kerosakan).</p>
+    <div id="dedList">${rows.map(x => dedRow(x, c.full)).join('') || (c.full ? '' : '<p class="note">Tiada.</p>')}</div>${c.full ? '<button type="button" class="btn sm" data-act="dedAdd">+ Tambah pendahuluan / potongan</button>' : ''}
+    <p class="note" style="margin:0">UPL / TH${e.foreign ? ' (tidak berkaitan — gaji harian)' : ` ${p.s.c.UPL + (p.s.c.TH || 0)} hari = ${rm(p.uplAmt)}`} dikira dari jadual. KWSP / PERKESO / SIP ikut undang-undang${e.foreign ? ' — tiada untuk pekerja asing' : ''}.</p>
+    ${c.any ? `<label class="f">Sebab perubahan<input name="dnote" value="${esc(a.dedNote || '')}" placeholder="cth: pendahuluan dipersetujui manager"></label>` : ''}`,
+    c.any ? fd => { const n = k => { const v = String(fd.get(k) ?? '').trim(); return v === '' ? undefined : +v; };
+      for (const k of c.full ? ['lateMin','pcb'] : ['lateMin']) { const v = n(k); if (v !== undefined && (Number.isNaN(v) || v < 0)) { toast('Nilai tidak sah'); return false; } if (v === undefined) delete a[k]; else a[k] = v; }
+      if (c.full) { const ty = fd.getAll('dtype'), nm = fd.getAll('dname'), am = fd.getAll('damt'), im = fd.getAll('dimg'), out = [];
+        for (let i = 0; i < am.length; i++) { const amt = +String(am[i]).trim(), name = String(nm[i] || '').trim(); if (!amt && !name) continue;
+          if (!(amt > 0)) { toast('Jumlah potongan tidak sah'); return false; }
+          if (!name) { toast(`Tulis keterangan untuk ${DEDT[ty[i]]} ${rm(amt)}`); return false; }
+          if (!im[i] || !S.imgs[im[i]]) { toast(`Muat naik gambar sokongan untuk "${name}"`); return false; }
+          out.push({type: ty[i], name, amt, img: im[i], by: me().name, at: TODAY}); }
+        a.ded = out; delete a.advance; }
+      const note = String(fd.get('dnote') || '').trim(); if (((a.ded || []).length || a.lateMin !== undefined) && !note) { toast('Tulis sebab perubahan potongan'); return false; } a.dedNote = note;
+      logAct(`potongan gaji ${e.sys} ${periodLabel(P)}: lewat ${a.lateMin ?? p.lateAuto} minit, ${(a.ded || []).map(x => `${DEDT[x.type]} ${rm(x.amt)}`).join(', ') || 'tiada potongan lain'}${note ? ' — ' + note : ''}`); toast('Potongan disimpan — gaji dikira semula'); } : null);
+  d.classList.add('wide');
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=dedOpen],[data-act=dedAdd],[data-act=dedDel]'); if (!t) return; ev.v2done = true;
+  if (t.dataset.act === 'dedOpen') { const dg = t.closest('dialog'); if (dg) closeSheet(dg); setTimeout(() => dedSheet(t.dataset.e), dg ? 250 : 0); return; }
+  if (t.dataset.act === 'dedDel') { t.closest('[data-row]').remove(); return; }
+  document.getElementById('dedList').insertAdjacentHTML('beforeend', dedRow({type: 'advance'}));
+}, true);
+document.addEventListener('change', ev => {
+  const t = ev.target; if (!t.matches?.('[data-dedimg]') || !t.files[0]) return; ev.v2done = true;
+  const row = t.closest('[data-row]'); shrink(t.files[0], 1400).then(src => { if (!src) return toast('Gambar tidak dapat dibaca');
+    const k = 'dd' + uid(); S.imgs[k] = src; row.querySelector('[name=dimg]').value = k;
+    row.querySelector('.dimg').innerHTML = `<button type="button" class="btn sm" data-act="docView" data-k="${k}">📎 Lihat</button>`; toast('Gambar sokongan dimuat naik'); });
 }, true);
 
 /* ============ Mula ============ */
