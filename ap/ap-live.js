@@ -174,9 +174,9 @@ document.addEventListener('click', ev => { const t = ev.target.closest('[data-ac
 }, true);
 
 /* ---------- Daftar sendiri → tunggu kelulusan atasan ---------- */
-const AP_REG_ROLES = [['staff','Staf'],['asv','Pembantu SV'],['sv','Supervisor'],['manager','Manager'],['area','Area manager'],['akaun','Akauntan / HR']];
+const AP_REG_ROLES = [['staff','Staf'],['asv','Pembantu SV'],['sv','Supervisor'],['area','Area manager'],['akaun','Akauntan / HR']];
 const AP_WHO = {staff:'Supervisor outlet (atau Manager / Pemilik)', asv:'Supervisor outlet (atau Manager / Pemilik)', sv:'Manager (atau Pemilik)', manager:'Pemilik', area:'Pemilik', akaun:'Pemilik'};
-const AP_OFFICE_ROLES = ['manager','area','akaun'], AP_OUTLET_ROLES = ['staff','asv','sv'];
+const AP_OFFICE_ROLES = ['area','akaun'], AP_OUTLET_ROLES = ['staff','asv','sv'];
 const apRoleOpts = out => AP_REG_ROLES.filter(([k]) => (out ? AP_OUTLET_ROLES : AP_OFFICE_ROLES).includes(k)).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
 document.addEventListener('change', ev => { const t = ev.target; if (t.name === 'outlet' && t.closest('#apRegF')) { const r = t.form.querySelector('[name=role]'); r.innerHTML = apRoleOpts(t.value); } });
 function apRegHtml(){
