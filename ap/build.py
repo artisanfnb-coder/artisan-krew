@@ -65,7 +65,7 @@ live = (AP / "ap-live.js").read_text(encoding="utf-8")
 for k, v in CFG.items():
     live = live.replace(k, v)
 sub, T = subber(html)
-sub("</head>", '<meta name="apple-mobile-web-app-capable" content="yes">\n<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>\n</head>')
+sub("</head>", '<meta name="apple-mobile-web-app-capable" content="yes">\n<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>\n</head>')
 sub("const DEMO = true;", "const DEMO = false;")
 sub("<title>Artisan Krew — prototaip</title>", "<title>Artisan Krew</title>")
 sub("document.getElementById('lp').value !== 'demo123'", "true")

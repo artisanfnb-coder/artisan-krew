@@ -399,3 +399,32 @@ end $$;
 revoke execute on function public.ap_role_lvl, public.ap_can_decide, public.ap_register(text,text,text,text,text,text), public.ap_my_request, public.ap_list_requests, public.ap_decide_request from public, anon;
 grant execute on function public.ap_register, public.ap_my_request, public.ap_list_requests, public.ap_decide_request to authenticated;
 grant execute on function public.ap_public_outlets to anon, authenticated;
+-- Artisan Krew: muat gambar ikut keperluan (bukan semua sekali)
+create or replace function public.ap_img_keys() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c record; o jsonb;
+begin
+  select * into c from public.ap_ctx();
+  if c.uid is null then raise exception 'Bukan ahli'; end if;
+  if c.app in ('office','sv') then select coalesce(jsonb_agg(key), '[]') into o from public.ap_imgs; return o; end if;
+  select coalesce(jsonb_agg(key), '[]') into o from public.ap_imgs
+   where owner_emp = c.emp or key like 'doc\_emp\_' || c.emp || '\_%'
+      or key in (select x->>'img' from public.ap_state s, jsonb_array_elements(s.value) x where s.key = 'leaves' and x->>'emp' = c.emp);
+  return o;
+end $$;
+
+create or replace function public.ap_get_img(p_key text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare c record; o text;
+begin
+  select * into c from public.ap_ctx();
+  if c.uid is null then raise exception 'Bukan ahli'; end if;
+  if c.app in ('office','sv') then select data into o from public.ap_imgs where key = p_key; return o; end if;
+  select data into o from public.ap_imgs
+   where key = p_key and (owner_emp = c.emp or key like 'doc\_emp\_' || c.emp || '\_%'
+      or key in (select x->>'img' from public.ap_state s, jsonb_array_elements(s.value) x where s.key = 'leaves' and x->>'emp' = c.emp));
+  return o;
+end $$;
+
+revoke all on function public.ap_img_keys(), public.ap_get_img(text) from public, anon;
+grant execute on function public.ap_img_keys(), public.ap_get_img(text) to authenticated;

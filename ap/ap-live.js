@@ -37,7 +37,7 @@ function apSync(){
     apSnap[k] = cur; }
   for (const k of AP_WHOLE) { const j = apJ(S[k]); if (apSnap[k] !== j && !staff) apOp('ap_put', {p_key:k, p_val:S[k]}); apSnap[k] = j; }
   const nl = (S.log || []).filter(x => !apLogSeen.has(x)); if (nl.length) { nl.forEach(x => apLogSeen.add(x)); apOp('ap_log_add', {p_items:nl}); }
-  Object.entries(S.imgs || {}).forEach(([k, v]) => { if (v && apImgSeen[k] !== v) { apImgSeen[k] = v; apOp('ap_put_img', {p_key:k, p_data:v}); } });
+  Object.entries(S.imgs || {}).forEach(([k, v]) => { if (v && v !== 'lazy' && apImgSeen[k] !== v) { apImgSeen[k] = v; apOp('ap_put_img', {p_key:k, p_data:v}); } });
 }
 function apSave(){
   try { const ui = {}; AP_UI.forEach(k => { if (S[k] !== undefined) ui[k] = S[k]; }); localStorage.setItem('ap-ui', JSON.stringify(ui)); } catch {}
@@ -49,13 +49,30 @@ async function apLoad(withImgs){
   AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes','sales'].includes(k) ? {} : b[k]); });
   S.company ||= {name:'', docs:{}};
   const rq = await sb.rpc('ap_list_requests'); S.regs = rq.error ? [] : (rq.data || []);
-  if (withImgs) { const im = await sb.rpc('ap_get_imgs'); if (!im.error) S.imgs = im.data || {}; }
   apTake();
+  if (withImgs) apLoadImgKeys();
   if (migrateStations()) apSync();
 }
+/* Gambar dimuat ikut keperluan — senarai kunci sahaja semasa login, data bila dibuka */
+let apImgMode = null;
+async function apLoadImgKeys(){
+  try {
+    if (apImgMode !== 'full') { const r = await sb.rpc('ap_img_keys'); if (!r.error) { apImgMode = 'lazy'; const keep = S.imgs || {}; S.imgs = {}; (r.data || []).forEach(k => { const v = keep[k]; S.imgs[k] = v && v !== 'lazy' ? v : 'lazy'; }); return; } apImgMode = 'full'; }
+    const im = await sb.rpc('ap_get_imgs'); if (!im.error) { S.imgs = im.data || {}; Object.entries(S.imgs).forEach(([k, v]) => apImgSeen[k] = v); apRerender(); }
+    if (typeof can === 'function' && (can('manage_staff') || LVL() >= 2)) for (const [k, v] of Object.entries(S.imgs || {})) { if (typeof v !== 'string' || v.length < 400000) continue; const sm = await apShrinkData(v); if (sm && sm.length < v.length * .7) { S.imgs[k] = sm; apSync(); await new Promise(r => setTimeout(r, 300)); } }
+  } catch {}
+}
+const apImgWait = {};
+window.apFetchImg = k => apImgWait[k] ||= (async () => {
+  try { const r = await sb.rpc('ap_get_img', {p_key: k}); if (r.error || !r.data) return;
+    let v = r.data; apImgSeen[k] = v; S.imgs[k] = v; document.querySelectorAll(`img[data-imgk="${CSS.escape(k)}"]`).forEach(i => i.src = v);
+    if (v.length > 400000 && typeof can === 'function' && (can('manage_staff') || LVL() >= 2)) { const sm = await apShrinkData(v); if (sm && sm.length < v.length * .7) { S.imgs[k] = sm; apSync(); } }
+  } finally { delete apImgWait[k]; }
+})();
+const apShrinkData = src => new Promise(res => { const im = new Image(); im.onload = () => { const k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', .9)); }; im.onerror = () => res(null); im.src = src; });
 const apBusy = () => !!document.querySelector('dialog[open]') || ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) || !!document.getElementById('printv');
 let apDefer = false;
-function apRerender(){ if (!S.me || !me()) return apLogout(true); if (apBusy()) { apDefer = true; return; } const y = scrollY; render(); scrollTo(0, y); }
+function apRerender(){ if (!S.me) return; if (!me()) { if ((S.users || []).length) return apLogout(true); return; } if (apBusy()) { apDefer = true; return; } const y = scrollY; render(); scrollTo(0, y); }
 setInterval(() => { if (apDefer && !apBusy()) { apDefer = false; apRerender(); } }, 1200);
 function apSubscribe(){
   let t = null, imgs = false;
@@ -63,21 +80,41 @@ function apSubscribe(){
     t = setTimeout(async () => { const wi = imgs; imgs = false; try { await apLoad(wi); apRerender(); } catch {} }, 700); }).subscribe();
 }
 setInterval(async () => { if (AP_READY && document.visibilityState === 'visible' && !apBusy()) { try { await apLoad(false); apRerender(); } catch {} } }, 60000);
+/* Sesi kekal sehingga pengguna log keluar sendiri — ralat rangkaian / token tamat tidak menyebabkan log keluar */
+const apNetErr = e => !e ? false : /fetch|network|timeout|jwt|token|expired|401|failed|load/i.test(String(e.message || e.code || e)) || e.status === 401 || e.status === 0;
+async function apMember(user){
+  for (let i = 0; i < 4; i++) {
+    const r = await sb.from('ap_members').select('uid,username').eq('user_id', user.id).maybeSingle();
+    if (!r.error) return {m: r.data};
+    if (apNetErr(r.error)) { try { await sb.auth.refreshSession(); } catch {} await new Promise(ok => setTimeout(ok, 800 * (i + 1))); continue; }
+    return {err: r.error};
+  }
+  return {offline: true};
+}
+function apOffline(user){
+  AP_VIEW = ''; document.getElementById('app').innerHTML = `<div style="min-height:80vh;display:grid;place-items:center;padding:24px"><div class="card" style="max-width:360px;width:100%;text-align:center"><h2 style="margin:0 0 6px">Tiada sambungan</h2><p class="note">Anda masih log masuk. Semak internet, kemudian cuba semula.</p><button class="btn pri" id="apRetry" style="width:100%">Cuba semula</button></div></div>`;
+  document.getElementById('apRetry').onclick = () => apAfterAuth(user);
+}
 async function apAfterAuth(user){
-  let m = (await sb.from('ap_members').select('uid,username').eq('user_id', user.id).maybeSingle()).data;
-  if (!m) { const uname = (user.email || '').split('@')[0], c = await sb.rpc('ap_claim_member', {p_username: uname});
+  const q = await apMember(user); if (q.offline) return apOffline(user);
+  let m = q.m;
+  if (!m && !q.err) { const uname = (user.email || '').split('@')[0], c = await sb.rpc('ap_claim_member', {p_username: uname});
+    if (c.error && apNetErr(c.error)) return apOffline(user);
     if (c.error) { const rq = await sb.rpc('ap_my_request'); if (rq.data) { AP_WAIT = rq.data; AP_VIEW = 'wait'; render(); return; }
+      if (rq.error) return apOffline(user);
       await sb.auth.signOut(); toast('Akaun belum didaftarkan — tekan "Daftar akaun baharu"'); render(); return; }
     m = {uid: c.data}; }
+  if (!m) return apOffline(user);
   AP_WAIT = null; AP_VIEW = '';
-  try { await apLoad(true); } catch (err) { toast('Data tidak dapat dimuatkan: ' + (err.message || err)); return; }
+  for (let i = 0; ; i++) { try { await apLoad(false); break; } catch (err) { if (i < 2) { try { await sb.auth.refreshSession(); } catch {} await new Promise(ok => setTimeout(ok, 1000)); continue; } return apOffline(user); } }
   S.me = m.uid; AP_READY = true; migrateStations(); apSync();
   if (!me()) { await apLogout(); return toast('Akaun anda tiada dalam senarai pengguna'); }
   apSubscribe(); history.replaceState(null, '', location.pathname); lastRoute = null; render(); scrollTo(0,0); toast(`Hai ${me().name} · ${role().name}`);
+  setTimeout(apLoadImgKeys, 400);
 }
 async function apBoot(){
-  try { const r = await sb.rpc('ap_is_empty'); AP_EMPTY = r.data === true; } catch {}
   const { data: { session } } = await sb.auth.getSession();
+  if (!session) { try { const r = await sb.rpc('ap_is_empty'); AP_EMPTY = r.data === true; } catch {} }
   AP_BOOTED = true;
   if (session && !AP_EMPTY) await apAfterAuth(session.user); else render();
 }
@@ -213,3 +250,4 @@ document.addEventListener('click', async ev => {
   try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch {}
   location.replace(location.pathname + '?r=' + Date.now() + location.hash);
 }, true);
+
