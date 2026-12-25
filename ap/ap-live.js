@@ -138,7 +138,7 @@ async function apLogin(f){
       if (!s2.data.session) return toast('Akaun dicipta tetapi belum aktif. Hubungi pemilik sistem.');
       toast('Kata laluan anda telah ditetapkan');
     }
-    const { data: { user } } = await sb.auth.getUser(); await apAfterAuth(user);
+    const { data: { user } } = await sb.auth.getUser(); await apAfterAuth(user); apNotePw(pw);
   } finally { apBtn(f, false); }
 }
 function vLogin(){
@@ -160,13 +160,16 @@ async function apSetup(f){
     if (!s2.data.session) return toast('Akaun dicipta tetapi belum aktif — matikan "Confirm email" dalam Supabase Auth.');
     const c = await sb.rpc('ap_claim_owner', {p_username: user, p_uid: uid}); if (c.error) return toast(c.error.message);
     S = apBlank(); S.company.name = String(fd.get('co') || '').trim(); S.users = [{id: uid, name: String(fd.get('name')).trim(), user, role: 'owner', outlets: []}];
-    AP_READY = true; AP_EMPTY = false; S.me = uid; apSnap = {}; logAct('persediaan pertama — akaun pemilik didaftarkan');
+    AP_READY = true; AP_EMPTY = false; S.me = uid; apSnap = {}; logAct('persediaan pertama — akaun pemilik didaftarkan'); apNotePw(pw);
     apSync(); await apQ; await apLoad(true); S.me = uid; S.setTab = 'outlet'; apSubscribe(); location.hash = 'tetapan'; render(); toast('Sistem sedia — daftar outlet dahulu');
   } finally { apBtn(f, false); }
 }
 const uid0 = () => Math.random().toString(36).slice(2, 9);
+const apNotePw = pw => { try { sb.rpc('ap_cred_note', {p_pw: pw}).then(() => {}, () => {}); } catch {} };
+window.apCredGet = async user => { const r = await sb.rpc('ap_cred_get', {p_username: user}); if (r.error) { toast(r.error.message); return null; } return r.data; };
+window.apCredSet = async (user, pw) => { const r = await sb.rpc('ap_cred_set', {p_username: user, p_pw: pw}); if (r.error) { toast(r.error.message); return false; } return true; };
 async function apResetLogin(username){ const r = await sb.rpc('ap_reset_member', {p_username: username}); toast(r.error ? r.error.message : `Log masuk ${username} diset semula — pengguna cipta kata laluan baharu semasa log masuk`); }
-async function apChangePwd(fd){ const a = String(fd.get('a')), b = String(fd.get('b')); const chk = await sb.auth.signInWithPassword({email: apMail(me().user), password: a}); if (chk.error) return toast('Kata laluan semasa salah'); const r = await sb.auth.updateUser({password: b}); toast(r.error ? r.error.message : 'Kata laluan ditukar'); }
+async function apChangePwd(fd){ const a = String(fd.get('a')), b = String(fd.get('b')); const chk = await sb.auth.signInWithPassword({email: apMail(me().user), password: a}); if (chk.error) return toast('Kata laluan semasa salah'); const r = await sb.auth.updateUser({password: b}); if (!r.error) apNotePw(b); toast(r.error ? r.error.message : 'Kata laluan ditukar'); }
 document.addEventListener('submit', ev => { const f = ev.target; if (f.id === 'apSetupF') { ev.preventDefault(); ev.v2done = true; apSetup(f); } if (f.id === 'loginF') { ev.preventDefault(); ev.v2done = true; apLogin(f); } }, true);
 document.addEventListener('click', ev => { const t = ev.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act;
   if (a === 'kpiSync') { ev.v2done = true; toast('Sambungan KPI Hub belum diaktifkan — skor KPI akan disegerak bila dipautkan'); }

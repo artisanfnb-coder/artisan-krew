@@ -428,3 +428,41 @@ end $$;
 
 revoke all on function public.ap_img_keys(), public.ap_get_img(text) from public, anon;
 grant execute on function public.ap_img_keys(), public.ap_get_img(text) to authenticated;
+
+-- Log masuk (sulit) — rekod kata laluan, pemilik sahaja
+create table if not exists public.ap_creds(username text primary key, pw text not null, at timestamptz not null default now(), by text);
+alter table public.ap_creds enable row level security;
+revoke all on public.ap_creds from anon, authenticated;
+create or replace function public.ap_cred_note(p_pw text) returns void
+language plpgsql security definer set search_path = public as $$
+declare u text;
+begin
+  select username into u from public.ap_members where user_id = auth.uid();
+  if u is null or coalesce(length(p_pw), 0) < 6 then return; end if;
+  insert into public.ap_creds(username, pw, at, by) values (u, p_pw, now(), 'log masuk')
+    on conflict (username) do update set pw = excluded.pw, at = now(), by = 'log masuk' where public.ap_creds.pw is distinct from excluded.pw;
+end $$;
+create or replace function public.ap_cred_get(p_username text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c record;
+begin
+  select * into c from public.ap_ctx();
+  if coalesce(c.lvl, 0) < 5 then raise exception 'Pemilik sahaja'; end if;
+  return (select jsonb_build_object('pw', pw, 'at', at, 'by', by) from public.ap_creds where username = lower(p_username));
+end $$;
+create or replace function public.ap_cred_set(p_username text, p_pw text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+declare c record; uid uuid; nm text;
+begin
+  select * into c from public.ap_ctx();
+  if coalesce(c.lvl, 0) < 5 then raise exception 'Pemilik sahaja'; end if;
+  if coalesce(length(p_pw), 0) < 6 then raise exception 'Kata laluan sekurang-kurangnya 6 aksara'; end if;
+  select user_id into uid from public.ap_members where username = lower(p_username);
+  if uid is null then raise exception 'Pengguna belum daftar'; end if;
+  update auth.users set encrypted_password = crypt(p_pw, gen_salt('bf')), updated_at = now() where id = uid;
+  select coalesce(m.username, 'pemilik') into nm from public.ap_members m where m.user_id = auth.uid();
+  insert into public.ap_creds(username, pw, at, by) values (lower(p_username), p_pw, now(), nm)
+    on conflict (username) do update set pw = excluded.pw, at = now(), by = excluded.by;
+end $$;
+revoke all on function public.ap_cred_get(text), public.ap_cred_set(text, text), public.ap_cred_note(text) from public, anon;
+grant execute on function public.ap_cred_get(text), public.ap_cred_set(text, text), public.ap_cred_note(text) to authenticated;

@@ -324,6 +324,8 @@ tr.grp td{background:var(--soft);padding-top:12px}
 #printv.glass .pvbtns .btn{min-height:50px;border-radius:16px;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;border:0;background:light-dark(#ffffffd9,#ffffff1f);color:var(--ink);box-shadow:0 1px 0 #0000000d}
 #printv.glass .pvbtns .btn.pri{background:#111;color:#fff}#printv.glass .pvbtns .btn:disabled{opacity:.5}
 tr.sgh td{position:sticky;top:0;z-index:2;background:light-dark(#f4efe4,#2a2620);font-size:15px;padding:12px 14px;border-top:2px solid var(--gold,#b8862b)}@media(max-width:760px){table.stack tr.sgh{display:block;position:sticky;top:64px;z-index:3}table.stack tr.sgh td{display:block;position:static}table.stack tr.sgh td::before{display:none}}
+#xpv.glass{display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));background:light-dark(#0005,#0009);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);overflow:hidden}#xpv.glass .pvcard{width:min(940px,100%);max-height:100%;display:flex;flex-direction:column;border-radius:28px;background:light-dark(#ffffffc4,#2a2a2ec4);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);border:1px solid light-dark(#ffffffb3,#ffffff26);box-shadow:0 30px 80px #0006,inset 0 1px 0 #fff6;overflow:hidden;animation:pvIn .28s cubic-bezier(.2,.9,.3,1.2) both}#xpv.glass .pvhd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 8px 20px}#xpv.glass .pvhd b{display:block;font-size:17px}#xpv.glass .pvhd small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}#xpv.glass .pvx{width:34px;height:34px;border-radius:50%;border:0;background:light-dark(#0000000f,#ffffff1f);color:var(--ink);font-size:15px;cursor:pointer;flex:none}#xpv.glass .pwrap{flex:none;padding:12px;display:grid;place-items:center;overflow:hidden}#xpv.glass .paper{transform-origin:top left;box-shadow:0 8px 30px #0004;border-radius:2px}#xpv.glass .pvbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 16px 16px}#xpv.glass .pvbtns .btn{min-height:50px;border-radius:16px;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;border:0;background:light-dark(#ffffffd9,#ffffff1f);color:var(--ink);box-shadow:0 1px 0 #0000000d}#xpv.glass .pvbtns .btn.pri{background:#111;color:#fff}#xpv.glass .pvbtns .btn:disabled{opacity:.5}#xpv{position:fixed;inset:0;z-index:72;animation:fIn .2s both}#xpv .pvcard{width:min(420px,100%)}#xpv .pvcard{padding:0 16px 16px}#xpv .pvhd{padding:16px 4px 4px}.btn.xpb{gap:6px;font-weight:700}.xpc{max-width:420px}.xpl{display:grid;gap:8px;margin:12px 0}.xpo{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1.5px solid var(--line,#e5e5ea);border-radius:14px;cursor:pointer}.xpo:has(input:checked){border-color:#d4a537;background:light-dark(#fbf5e6,#2b2518)}.xpo input{accent-color:#d4a537;width:18px;height:18px}.xpo .xpi{font-size:22px}.xpo small{display:block;color:var(--mut,#8e8e93);font-size:13px}.xpb2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.xpb2 .btn,.xpc .btn{justify-content:center}
+.cred .credpw{font-family:ui-monospace,Menlo,monospace;letter-spacing:.5px}.cred .ios-row .ia{margin-left:6px}
 /* v2.0 */
 .k-TH{background:light-dark(#e53935,#7f1d1d);color:#fff}
 .k-CK{background:light-dark(#fbefd0,#3d3112);color:light-dark(#8a6414,#f3cf73)}
@@ -532,7 +534,7 @@ const PERMS = [['view_all','Lihat semua outlet'],['key_in','Isi kehadiran'],['im
   ['roster_edit','Susun & ubah roster'],['payroll','Kira & ubah gaji'],['pay_submit','Hantar gaji ke pejabat'],['pay_mgr','Lulus gaji (peringkat manager)'],['pay_own','Lulus gaji (peringkat pemilik)'],['pay','Rekod pembayaran gaji (akaun)'],['formula','Ubah formula gaji'],['view_bank','Lihat bank & no. akaun'],['manage_staff','Urus pekerja'],['export','Laporan & salin ke Excel'],['manage_users','Urus pengguna, peranan & outlet'],['self','Mohon cuti & lihat slip sendiri']];
 const STATIONS0 = [['K','Kerja (belum ditetapkan)','#e7e5e4'],['KB','Kebersihan','#e9d5ff'],['CS','Cashier','#fde68a'],['HD','Penyediaan makanan — makan di kedai','#fed7aa'],['BK','Penyediaan makanan — bungkus','#fecaca'],['GR','Goreng','#fca5a5'],['SM','Sambal & sayur','#d9f99d'],['NS','Pembantu dapur','#fef3c7']]
   .map(([id, name, color]) => ({id, name, start:'10:00', end:'22:00', brk:60, norm:8, color}));
-function migCfg(){ let ch = false; if (me() && can('manage_users') && (S.roles?.manager || S.users.some(u => u.role === 'manager'))) { S.users.forEach(u => { if (u.role === 'manager') u.role = 'area'; }); if (S.roles) delete S.roles.manager; ch = true; } if (S.roles && !S.roles.trainer && me() && can('manage_users')) { S.roles.trainer = JSON.parse(JSON.stringify(ROLES0.trainer)); ch = true; } if (S.roles?.sv && (S.roles.sv.p || []).some(x => ['payroll','pay_submit'].includes(x)) && me() && can('manage_users')) { S.roles.sv.p = S.roles.sv.p.filter(x => !['payroll','pay_submit'].includes(x)); ch = true; } if (S.items && !S.items.some(x => x[0] === 'xh') && me() && can('formula')) { S.items.unshift(['xh','Kerja khas (luar waktu)',0,1,1]); ch = true; } if (S.cfg && !S.cfg.pay2 && me() && can('formula')) { S.cfg.pay2 = true; S.cfg.hoursPerDay = 7.5; S.cfg.maxOT = 3; if (!S.cfg.breakMins) S.cfg.breakMins = 60; (S.rates ||= []).push({from: '2026-11-26', v: {hoursDay: 7.5, otRateF: 7.6, kwspFee: 0, kwspFer: 0}, by: 'Formula gaji v2.5'}); ch = true; }
+function migCfg(){ let ch = false; if (S.roles && me() && can('manage_users') && Object.values(S.roles).some(r => r && r.lvl < 3 && (r.p || []).includes('import'))) { Object.values(S.roles).forEach(r => { if (r && r.lvl < 3) r.p = (r.p || []).filter(x => x !== 'import'); }); ch = true; } if (me() && can('manage_users') && (S.roles?.manager || S.users.some(u => u.role === 'manager'))) { S.users.forEach(u => { if (u.role === 'manager') u.role = 'area'; }); if (S.roles) delete S.roles.manager; ch = true; } if (S.roles && !S.roles.trainer && me() && can('manage_users')) { S.roles.trainer = JSON.parse(JSON.stringify(ROLES0.trainer)); ch = true; } if (S.roles?.sv && (S.roles.sv.p || []).some(x => ['payroll','pay_submit'].includes(x)) && me() && can('manage_users')) { S.roles.sv.p = S.roles.sv.p.filter(x => !['payroll','pay_submit'].includes(x)); ch = true; } if (S.items && !S.items.some(x => x[0] === 'xh') && me() && can('formula')) { S.items.unshift(['xh','Kerja khas (luar waktu)',0,1,1]); ch = true; } if (S.cfg && !S.cfg.pay2 && me() && can('formula')) { S.cfg.pay2 = true; S.cfg.hoursPerDay = 7.5; S.cfg.maxOT = 3; if (!S.cfg.breakMins) S.cfg.breakMins = 60; (S.rates ||= []).push({from: '2026-11-26', v: {hoursDay: 7.5, otRateF: 7.6, kwspFee: 0, kwspFer: 0}, by: 'Formula gaji v2.5'}); ch = true; }
   if (!S.cfg || S.cfg.p26) return ch; if (S.cfg.startDay === 1 && S.cfg.endDay === 25) S.cfg.startDay = 26; S.cfg.p26 = true; return true; }
 function migrateStations(){ const a = migCfg(), b = migrateStations0(); return a || b; }
 function migrateStations0(){
@@ -549,8 +551,8 @@ const ROLES0 = {
   owner:{name:'Pemilik', app:'office', lvl:5, p:['view_all','key_in','import','submit','verify','approve_leave','transfer_req','transfer_own','roster_edit','payroll','pay_own','formula','view_bank','manage_staff','export','manage_users']},
   akaun:{name:'Akauntan / HR', app:'office', lvl:4, p:['view_all','pay','formula','view_bank','export','import','manage_staff']},
   area:{name:'Area manager', app:'office', lvl:3, p:['key_in','import','submit','verify','approve_leave','transfer_req','transfer_mgr','roster_edit','payroll','pay_mgr','view_bank','manage_staff','export']},
-  sv:{name:'Supervisor', app:'sv', lvl:2, p:['key_in','import','submit','approve_leave','transfer_req','roster_edit','manage_staff','export','self']},
-  asv:{name:'Pembantu SV', app:'sv', lvl:1, p:['key_in','import','roster_edit','manage_staff','self']},
+  sv:{name:'Supervisor', app:'sv', lvl:2, p:['key_in','submit','approve_leave','transfer_req','roster_edit','manage_staff','export','self']},
+  asv:{name:'Pembantu SV', app:'sv', lvl:1, p:['key_in','roster_edit','manage_staff','self']},
   trainer:{name:'Trainer', app:'staff', lvl:2, p:['self']},
   staff:{name:'Staf', app:'staff', lvl:1, p:['self']},
 };
@@ -606,7 +608,7 @@ const me = () => S.users.find(u => u.id === S.me);
 const RL = k => S.roles[k] || (k === 'manager' ? S.roles.area : undefined);
 const role = () => { const a = (S.acting || []).find(x => x.user === S.me && x.from <= TODAY && x.to >= TODAY); return RL(a ? a.role : me()?.role) || {p:[]}; };
 const app = () => role().app || 'staff';
-const can = p => role().p.includes(p);
+const can = p => role().p.includes(p) && !(p === 'import' && role().lvl < 3);
 const emp = id => S.employees.find(e => e.id === id);
 const outlet = id => S.outlets.find(o => o.id === id);
 const outletOn = (e, d) => { let o = null; for (const h of e.hist) if (h.from <= d) o = h.outlet; return o ?? e.hist[0].outlet; };
@@ -693,6 +695,8 @@ function printView(html, orient = 'land'){
   v.innerHTML = `<div class="pvcard" role="dialog" aria-modal="true" aria-label="Pratonton dokumen"><div class="pvhd"><div><b>Dokumen sedia</b><small class="pvst">Menyediakan PDF…</small></div></div>
     <div class="pwrap"><div class="pfit"><div class="paper ${orient}">${html}</div></div></div>
     <div class="pvbtns"><button class="btn" data-act="closePrint">Tutup</button><button class="btn pri" data-act="savePdf" disabled>${ICO_SHARE} Kongsi</button></div></div>`;
+  v._xp = XPMODE; XPMODE = null;
+  if (v._xp) { const b = v.querySelector('[data-act=savePdf]'); b.innerHTML = v._xp === 'save' ? '⬇ Simpan' : `${ICO_WA} WhatsApp`; if (v._xp === 'wa') b.classList.add('wa'); }
   document.body.append(v);
   const wrap = v.querySelector('.pwrap');
   const fit = () => { const pp = v.querySelector('.paper'), f = v.querySelector('.pfit'); pp.style.transform = ''; const w = pp.offsetWidth, h = pp.offsetHeight, k = Math.min(1, (wrap.clientWidth - 24) / w, (innerHeight * .64 - 24) / h); pp.style.transform = `scale(${k})`; f.style.width = (w * k) + 'px'; f.style.height = (h * k) + 'px'; };
@@ -832,7 +836,7 @@ function vGrid(){
     st.st === 'hantar' && can('verify') ? `<button class="btn pri" data-act="setSt" data-st="sah">Kunci bulan</button><button class="btn" data-act="setSt" data-st="draf">Pulangkan</button>` : '',
     st.st === 'sah' && can('verify') ? `<button class="btn" data-act="setSt" data-st="draf">Buka semula</button>` : '',
   ].join('');
-  return `<div class="ph"><div><h1>Jadual & kehadiran ${esc(outlet(oid).name)}</h1><p>${periodLabel(P)} · ${fmtDate(ds[0])} – ${fmtDate(ds.at(-1))} · ${pill(st.st)}${st.by?` <span class="mut">oleh ${esc(st.by)}</span>`:''}</p></div><div class="row" style="align-items:end">${periodSel()}<button class="btn dk" data-act="printCal">Cetak A4</button>${can('export') || can('view_all') ? outBtns('xlsxRep') : ''}${actions}</div></div>
+  return `<div class="ph"><div><h1>Jadual & kehadiran ${esc(outlet(oid).name)}</h1><p>${periodLabel(P)} · ${fmtDate(ds[0])} – ${fmtDate(ds.at(-1))} · ${pill(st.st)}${st.by?` <span class="mut">oleh ${esc(st.by)}</span>`:''}</p></div><div class="row" style="align-items:end">${periodSel()}${xpBtn('printCal', can('export') || can('view_all') ? 'xlsxRep' : '')}${actions}</div></div>
     ${tabs}
     ${attMethods(P, oid, locked)}${reconCard(P, oid, locked)}
     ${locked ? `<div class="lock">Akaun ini boleh lihat sahaja.</div>` : st.st === 'sah' ? `<div class="phbar" style="background:var(--soft);color:var(--ink)">Gaji tempoh ini sudah disahkan. Jadual masih boleh diubah — setiap perubahan dicatat & pejabat dimaklumkan.</div>` : ''}
@@ -1010,7 +1014,7 @@ function analyse(rows, file){
     return {key, name:p.name, e, oid: e ? (outletOn(e, ds.at(-1)) || curOutlet(e)) : '', days:dd, late:dd.reduce((t,x)=>t+x.late,0), lateRaw:dd.reduce((t,x)=>t+(x.lateRaw||0),0), work:dd.reduce((t,x)=>t+x.work,0), ot:dd.reduce((t,x)=>t+x.ot,0)};
   }).filter(r => r.days.length).sort((a,b) => (a.e?0:1) - (b.e?0:1) || String(outlet(a.oid)?.name || '').localeCompare(String(outlet(b.oid)?.name || '')) || a.key.localeCompare(b.key));
   if (!out.length) return toast(`Tiada rekod dalam tempoh ${periodLabel(P)} dalam fail ini`);
-  IMP = {file, P, outlet:o.id, punches:n, rows:out}; if (P !== S.period) S.period = P; render();
+  IMP = {file, P, outlet:o.id, punches:n, rows:out}; impFillPid(out); if (P !== S.period) S.period = P; render();
 }
 function readFile(f){
   const rd = new FileReader();
@@ -1054,7 +1058,7 @@ function vRepAtt(){
   const ld = d => `${+d.slice(8)} ${MONTHS_EN[+d.slice(5,7)-1].charAt(0)+MONTHS_EN[+d.slice(5,7)-1].slice(1).toLowerCase()} ${d.slice(0,4)}`;
   const leaves = rows.filter(({s}) => ['UPL','MC','EL','AL'].some(k => s.lv[k].length)).map(({e,s}, i) => { const cols = ['UPL','MC','EL','AL'].map(k => s.lv[k]), n = Math.max(2, ...cols.map(c => c.length));
     return `<div class="lvn">${i+1}. ${esc(e.full)}</div><table class="lvt"><tbody>${Array.from({length:n}, (_, r) => `<tr>${cols.map(c => `<td>${c[r]?ld(c[r]):''}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }).join('');
-  return `<div class="ph"><div><h1>Laporan kehadiran</h1><p>Format PDF kehadiran outlet · ${pill(st)}</p></div><div class="row" style="align-items:end">${periodSel()}<button class="btn" data-act="printRep">PDF / Cetak</button>${can('export')?outBtns('xlsxRep'):''}</div></div>
+  return `<div class="ph"><div><h1>Laporan kehadiran</h1><p>Format PDF kehadiran outlet · ${pill(st)}</p></div><div class="row" style="align-items:end">${periodSel()}${xpBtn('printRep', can('export') ? 'xlsxRep' : '')}</div></div>
     ${tabs}${st !== 'sah' ? `<div class="lock">Belum disahkan — angka boleh berubah.</div>` : ''}
     <div class="scroll"><div class="rep" style="min-width:${bank?1180:1000}px"><h2>ATTENDANCE ${MONTHS_EN[m-1]} : OUTLET ${esc(o.name.toUpperCase())}</h2><div class="sub">DATE : ${fmtDate(ds[0])} - ${fmtDate(ds.at(-1))}</div>
       <table><thead><tr><th>BIL</th><th>FULL NAME</th><th>SYSTEM NAME</th><th>POSITION</th><th>ID NO</th><th>WORKING DAYS</th><th>OFFDAY</th><th>MC</th><th>UPL</th><th>EL</th><th>AL</th><th>PH</th><th>OFFDAY ( DATE )</th><th>LATE HOUR</th><th>OT</th><th>REMARKS</th>${bank?'<th>BANK</th><th>NO AKAUN</th>':''}</tr></thead><tbody>${tr}</tbody></table>
@@ -1067,8 +1071,8 @@ function vStaff(){
   const list = myOutlets(), tabs = outletTabs(list), oid = S.outletSel, bank = can('view_bank'), edit = can('manage_staff'), pay = can('payroll');
   const staff = S.employees.filter(e => curOutlet(e) === oid);
   return `<div class="ph"><div><h1>Pekerja ${esc(outlet(oid)?.name||'')}</h1><p>${staff.filter(e=>e.active).length} aktif · ${staff.filter(e=>e.foreign&&e.active).length} pekerja asing</p></div><div class="row">${can('transfer_req')?`<button class="btn" data-act="trNew">Mohon pindah</button>`:''}${edit?`<button class="btn pri" data-act="empNew">+ Tambah pekerja</button>`:''}</div></div>${tabs}
-    <div class="card scroll" style="padding:0"><table class="stack"><thead><tr><th>Person ID</th><th>Nama</th><th>Jawatan</th><th>Kategori</th><th>Mula kerja</th><th>Baki AL</th>${pay?'<th class="num">Gaji pokok</th>':''}${bank?'<th>Bank</th><th>No. akaun</th>':''}<th>Maklumat</th><th>Status</th>${edit||pay||can('transfer_req')?'<th class="actc"></th>':''}</tr></thead>
-    <tbody>${staffGroups(staff).map(([g, list]) => `<tr class="grp sgh"><td colspan="14"><b>${g}</b> <span class="note">${list.length} orang</span></td></tr>` + list.map(e => { const a = alInfo(e); return `<tr><td>${e.machineId ? `<b>${esc(e.machineId)}</b>` : '<span class="warn">belum</span>'}<div class="note">ID ${esc(e.no || '—')}</div></td><td><b>${esc(e.sys)}</b><div class="note">${esc(e.full)}${e.sample?' · contoh':''}</div></td><td>${esc(e.pos)}</td><td>${e.foreign?`Asing (${esc(e.nat)})`:'Lokal'}</td><td>${fmtDate(e.start)}</td><td>${a.bal} / ${a.rate} hari</td>${pay?`<td class="num">${rm(e.basic)}</td>`:''}${bank?`<td>${esc(e.bank)}</td><td>${esc(e.acc)}</td>`:''}<td>${(() => { const au = auditEmp(e); return `<span class="row" style="gap:6px;flex-wrap:nowrap">${ring(au.pct, au.alert)}${au.alert==='red'?'<span class="ap r">Tidak lengkap</span>':au.alert==='amber'?'<span class="ap a">Hampir tamat</span>':''}</span>`; })()}</td><td>${e.active?esc(e.status||'Aktif')+(e.status==='Notis'&&e.endDate?`<div class="note">akhir ${fmtDate(e.endDate)}</div>`:''):`<span class="mut">${esc(e.status||'Berhenti')}</span>`}</td>${edit||pay||can('transfer_req')?`<td class="actc"><div class="acts">${edit||pay?`<button class="ia" data-act="empEdit" data-id="${e.id}" title="Ubah maklumat" aria-label="Ubah ${esc(e.sys)}">${ico('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z')}</button>`:''}${can('transfer_req')&&e.active?`<button class="ia" data-act="trNew" data-id="${e.id}" title="Mohon pindah cawangan" aria-label="Pindah ${esc(e.sys)}">${ico('M7 7h13l-4-4M17 17H4l4 4')}</button>`:''}${edit&&e.active&&app()==='office'?`<button class="ia red" data-act="empResign" data-id="${e.id}" title="Resign / tamat" aria-label="Resign ${esc(e.sys)}">${ico('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9')}</button>`:''}${LVL()>=5?`<button class="ia red" data-act="empPurge" data-id="${e.id}" title="Padam data pekerja" aria-label="Padam ${esc(e.sys)}">${ico('M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14')}</button>`:''}</div></td>`:''}</tr>`; }).join('')).join('') || '<tr><td colspan="11">Belum ada pekerja.</td></tr>'}</tbody></table></div>
+    <div class="card scroll" style="padding:0"><table class="stack"><thead><tr><th>Person ID</th><th>Nama</th><th>Jawatan</th><th>Kategori</th><th>Mula kerja</th><th>Baki AL</th>${pay?'<th class="num">Gaji pokok</th>':''}${bank?'<th>Bank</th><th>No. akaun</th>':''}<th>Maklumat</th>${LVL() >= 5 ? '<th>Log masuk</th>' : ''}<th>Status</th>${edit||pay||can('transfer_req')?'<th class="actc"></th>':''}</tr></thead>
+    <tbody>${staffGroups(staff).map(([g, list]) => `<tr class="grp sgh"><td colspan="14"><b>${g}</b> <span class="note">${list.length} orang</span></td></tr>` + list.map(e => { const a = alInfo(e); return `<tr><td>${e.machineId ? `<b>${esc(e.machineId)}</b>` : '<span class="warn">belum</span>'}<div class="note">ID ${esc(e.no || '—')}</div></td><td><b>${esc(e.sys)}</b><div class="note">${esc(e.full)}${e.sample?' · contoh':''}</div></td><td>${esc(e.pos)}</td><td>${e.foreign?`Asing (${esc(e.nat)})`:'Lokal'}</td><td>${fmtDate(e.start)}</td><td>${a.bal} / ${a.rate} hari</td>${pay?`<td class="num">${rm(e.basic)}</td>`:''}${bank?`<td>${esc(e.bank)}</td><td>${esc(e.acc)}</td>`:''}<td>${(() => { const au = auditEmp(e); return `<span class="row" style="gap:6px;flex-wrap:nowrap">${ring(au.pct, au.alert)}${au.alert==='red'?'<span class="ap r">Tidak lengkap</span>':au.alert==='amber'?'<span class="ap a">Hampir tamat</span>':''}</span>`; })()}</td>${LVL() >= 5 ? loginCell(e) : ''}<td>${e.active?esc(e.status||'Aktif')+(e.status==='Notis'&&e.endDate?`<div class="note">akhir ${fmtDate(e.endDate)}</div>`:''):`<span class="mut">${esc(e.status||'Berhenti')}</span>`}</td>${edit||pay||can('transfer_req')?`<td class="actc"><div class="acts">${edit||pay?`<button class="ia" data-act="empEdit" data-id="${e.id}" title="Ubah maklumat" aria-label="Ubah ${esc(e.sys)}">${ico('M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z')}</button>`:''}${can('transfer_req')&&e.active?`<button class="ia" data-act="trNew" data-id="${e.id}" title="Mohon pindah cawangan" aria-label="Pindah ${esc(e.sys)}">${ico('M7 7h13l-4-4M17 17H4l4 4')}</button>`:''}${edit&&e.active&&app()==='office'?`<button class="ia red" data-act="empResign" data-id="${e.id}" title="Resign / tamat" aria-label="Resign ${esc(e.sys)}">${ico('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9')}</button>`:''}${LVL()>=5?`<button class="ia red" data-act="empPurge" data-id="${e.id}" title="Padam data pekerja" aria-label="Padam ${esc(e.sys)}">${ico('M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14')}</button>`:''}</div></td>`:''}</tr>`; }).join('')).join('') || '<tr><td colspan="11">Belum ada pekerja.</td></tr>'}</tbody></table></div>
     ${S.employees.some(e => e.hist.length > 1) ? `<p class="note">Sejarah pindah: ${S.employees.filter(e => e.hist.length > 1).map(e => `${esc(e.sys)} (${e.hist.map(h => `${esc(outlet(h.outlet)?.name)} ${fmtDate(h.from)}`).join(' → ')})`).join(' · ')}</p>` : ''}`;
 }
 
@@ -1185,7 +1189,7 @@ function vMySlip(){
   const e = myEmp(); if (!e) return '<p>Akaun belum dipautkan kepada pekerja.</p>';
   const paid = Object.keys(S.payStatus).filter(P => Object.entries(S.payStatus[P]).some(([o,v]) => ['lulus','bayar'].includes(v.st) && payOutlet(P, e) === o && staffIn(P, o).includes(e))).sort().reverse();
   S.slipSel = paid.includes(S.slipSel) ? S.slipSel : paid[0];
-  const body = paid.length ? `<div class="tabs">${paid.map(P => `<button data-act="slipP" data-p="${P}" aria-pressed="${P===S.slipSel}">${periodLabel(P)}</button>`).join('')}</div><div class="scroll">${slipHtml(S.slipSel, e)}</div><button class="btn dk" style="margin-top:10px" data-act="printSlip" data-id="${e.id}" data-p="${S.slipSel}">Cetak / simpan PDF</button>` : '<div class="card"><p style="margin:0">Belum ada slip gaji. Slip keluar sendiri bila gaji diluluskan manager dan pemilik.</p></div>';
+  const body = paid.length ? `<div class="tabs">${paid.map(P => `<button data-act="slipP" data-p="${P}" aria-pressed="${P===S.slipSel}">${periodLabel(P)}</button>`).join('')}</div><div class="scroll">${slipHtml(S.slipSel, e)}</div><div style="margin-top:10px">${xpBtn('printSlip', '', `data-id="${e.id}" data-p="${S.slipSel}"`)}</div>` : '<div class="card"><p style="margin:0">Belum ada slip gaji. Slip keluar sendiri bila gaji diluluskan manager dan pemilik.</p></div>';
   return app() === 'staff' ? sHead('Slip gaji', esc(e.sys)) + `<div class="sbody">${body}</div>` : `<div class="ph"><div><h1>Slip gaji saya</h1></div></div>${body}`;
 }
 function vProfile(){
@@ -1211,7 +1215,7 @@ function vRosterBase(){
   const hs = S.holidays.filter(h => h.d.startsWith(M));
   return `<div class="ph"><div><h1>Roster ${esc(outlet(oid).name)}</h1><p>${monthLabel(M)} · ${pill(st.st)}${st.by?` <span class="mut">oleh ${esc(st.by)}</span>`:''}</p></div>
     <div class="row" style="align-items:end"><label class="f">Bulan<select id="rMonth">${rosterMonths().map(m => `<option value="${m}" ${m===M?'selected':''}>${monthLabel(m)}</option>`).join('')}</select></label>
-    ${edit?`<button class="btn" data-act="rCopy">Salin bulan lepas</button>${st.st==='draf'?`<button class="btn pri" data-act="rPub">Terbitkan kepada staf</button>`:`<button class="btn" data-act="rDraft">Ubah semula (draf)</button>`}`:''}<button class="btn dk" data-act="printRoster">Cetak / PDF</button></div></div>${tabs}${rosterCheckCard(M, oid)}
+    ${edit?`<button class="btn" data-act="rCopy">Salin bulan lepas</button>${st.st==='draf'?`<button class="btn pri" data-act="rPub">Terbitkan kepada staf</button>`:`<button class="btn" data-act="rDraft">Ubah semula (draf)</button>`}`:''}${xpBtn('printRoster')}</div></div>${tabs}${rosterCheckCard(M, oid)}
     ${hs.length ? `<div class="phbar">Cuti umum bulan ini: ${hs.map(h => `<b>${esc(h.name)}</b> (${dShort(h.d)})`).join(' · ')}</div>` : ''}
     ${edit ? `<div class="brush" role="group" aria-label="Pilih bahagian">${RCODES().map(([k,l,c]) => `<button class="${k==='O'?'sh-O':k==='AL'?'sh-AL':k?'':'k-W'}" style="${c?`background:${c};color:#1f2937`:''}" data-act="rbrush" data-k="${k}" aria-pressed="${S.rbrush===k}">${k?`${k} · ${esc(l)}`:'Padam'}</button>`).join('')}<span class="note">Pilih bahagian, kemudian tekan atau seret pada hari.</span></div>` : ''}
     <div class="card scroll" style="padding:0"><table class="grid rgrid"><thead><tr><th class="nm">Pekerja</th>${head}<th class="tot">Kerja</th><th class="tot">Off</th><th class="tot">Jam</th></tr></thead><tbody>${rows || `<tr><td colspan="${ds.length+4}" style="padding:20px">Tiada pekerja.</td></tr>`}</tbody></table></div>
@@ -1256,7 +1260,7 @@ function vMyRecord(){
   const body = `<div class="tabs">${ps.map(p => `<button data-act="myRP" data-p="${p}" aria-pressed="${p===P}">${periodLabel(p)}</button>`).join('')}</div>
     <section class="card"><div class="bal"><div><b>${s.c.W}</b><span>Hari kerja</span></div><div><b>${hmShort(work)||'—'}</b><span>Jam kerja</span></div><div><b>${hmShort(s.late)||'0'}</b><span>Lewat</span></div></div>
       <div class="mini" style="margin-top:8px">${['O','MC','UPL','AL'].map(k => `<div><b>${s.c[k]}</b><span>${k==='O'?'Off':k}</span></div>`).join('')}</div>
-      <button class="btn dk" style="width:100%;margin-top:10px" data-act="printRec" data-p="${P}">Lihat sebagai PDF / cetak</button></section>
+      <div style="margin-top:10px">${xpBtn('printRec', '', `data-p="${P}"`)}</div></section>
     <section class="card">${rows.map(x => `<div class="lrow"><span><b>${dShort(x.d)}</b> <span class="mut">${x.roster?esc(shift(x.roster)?.name||x.roster):''}</span>${hol(x.d)?`<div class="warn" style="font-size:12px">${esc(hol(x.d))}</div>`:''}</span><span style="text-align:right">${x.code!=='W'?`<span class="pill k-${x.code}">${x.code}</span>`:x.m?`${x.m.in}–${x.m.out} <span class="note">${hmShort(x.m.work)}</span>${x.m.late?` <span class="warn">lewat ${x.m.late}m</span>`:''}`:'<span class="mut">—</span>'}</span></div>`).join('') || '<p class="mut">Tiada rekod.</p>'}</section>`;
   return app() === 'staff' ? sHead('Rekod kehadiran', esc(e.sys)) + `<div class="sbody">${body}</div>` : `<div class="ph"><div><h1>Rekod kehadiran saya</h1></div></div><div style="display:grid;gap:14px;max-width:620px">${body}</div>`;
 }
@@ -1307,6 +1311,7 @@ function vSettings(){
 
 function vVersion(){
   return `<div class="ph"><div><h1>Versi</h1><p>Prototaip diuji di sini dahulu. Bila diluluskan, versi yang sama diterbitkan ke app live.</p></div></div>
+  <div class="card vers"><h2 style="font-size:22px">25 Dis 2026</h2><ul><li>Pemilik sahaja: bahagian <b>Log masuk (sulit)</b> di maklumat pekerja — nama pengguna & kata laluan (tunjuk/salin), dan tetapkan kata laluan baharu.</li><li>Import mesin: pekerja yang dipadankan (automatik atau dipilih) terus diisi Person ID dalam maklumat pekerja — tak perlu tunggu Simpan. Senarai disusun ikut cawangan (Person ID menaik). Nama yang tidak dipadankan dikumpul ikut cawangan yang dijangka dari Person ID; senarai pilih pekerja dikumpul ikut cawangan, cawangan dijangka di atas.</li><li>Pemilik sahaja: lajur <b>Log masuk</b> di senarai pekerja — nama pengguna, peranan & butang set semula kata laluan.</li><li>Satu butang kecil <b>Export</b> menggantikan Cetak A4 / WhatsApp / Export / PDF. Tekan → pilih fail (PDF A4 atau Excel) → WhatsApp atau Simpan.</li><li>Import fail mesin kehadiran hanya untuk peringkat pejabat (Area manager, Akauntan, Pemilik). SV & ASV tidak lagi nampak halaman muat naik.</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">v2.8 — 25 Dis 2026</h2><ul><li>Selepas import, Jadual & kehadiran terus ke paparan <b>Ikut pekerja</b>: ketik nama = laporan & kalendar kehadiran staf itu (hari ada punch, lewat, jam kerja, OT, punch tak lengkap) + WhatsApp / Export laporan staf.</li><li>Setiap tarikh dalam kalendar papar <b>clock in & clock out</b>. Ketik tarikh = ubah status atau masa clock in / out (lewat, jam kerja & OT dikira semula; masa yang diubah ditanda emas dengan siapa & bila).</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">v2.7 — 25 Dis 2026</h2><ul><li>Import mesin: satu halaman untuk SEMUA pekerja (tiada pilihan cawangan) dengan dua petak muat naik — <b>Attendance Report</b> & <b>Timecard Management</b>. Rekod ikut Person ID; pekerja pindah cawangan kekal satu rekod, setiap hari disimpan ke cawangan pada tarikh itu.</li><li>Butang "Salin ke Excel" / "Muat turun Excel" diganti <b>WhatsApp</b> (hijau) & <b>⬇ Export</b> — Jadual & kehadiran, Laporan kehadiran, Gaji, Caruman & senarai bayaran.</li><li>Export kehadiran = semua pekerja semua cawangan (helaian Semua pekerja + setiap cawangan + Cuti).</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">v2.6 — 25 Dis 2026</h2><ul><li>Profil pekerja: medan "Nama sistem" diganti <b>Person ID (NgTeco)</b> (wajib, unik). Nama paparan dijana sendiri daripada nama penuh.</li><li>Muat naik fail kehadiran: padanan ikut <b>Person ID</b> dahulu. Pekerja yang sudah ada Person ID tidak lagi dipadan ikut nama; padanan nama hanya untuk pekerja yang belum ada Person ID (dan Person ID dari fail disimpan automatik).</li></ul></div>
@@ -1782,7 +1787,7 @@ function vPayroll(){
     ps.st === 'mgr' && can('pay_own') ? `<button class="btn pri" data-act="paySt" data-st="lulus">Lulus gaji SV & keluarkan slip</button><button class="btn" data-act="paySt" data-st="draf">Pulangkan</button>` : '',
     ps.st === 'lulus' && can('pay') ? `<button class="btn pri" data-act="payPaid">Semak & rekod bayaran</button>` : '',
     ps.st === 'bayar' && can('pay') ? `<button class="btn" data-act="paySt" data-st="lulus">Batal rekod bayaran</button>` : '',
-    can('export') ? outBtns('copyPay') : ''].join('');
+    can('export') ? xpBtn('', 'copyPay') : ''].join('');
   const k = kpiOf(P, oid), min = S.cfg.kpiMin ?? 75;
   const warn = rows.flatMap(({e, p}) => [p.belowMin ? `${e.sys}: gaji pokok bawah minimum ${rm(R.minWage)}` : '', p.otOver ? `${e.sys}: OT ${Math.round(p.s.ot/60)} jam melebihi had ${R.otMax} jam` : p.otWarn ? `${e.sys}: OT ${Math.round(p.s.ot/60)} jam — hampir had` : '', p.capHit ? `${e.sys}: potongan melebihi ${R.dedCap}%` : '', p.net < 0 ? `${e.sys}: gaji bersih negatif` : '']).filter(Boolean);
   return `<div class="ph"><div><h1>Gaji ${esc(outlet(oid).name)}</h1><p>${periodLabel(P)} · buku ${periodRange(P)} · bayaran gaji ${payWinTx(P)} · kehadiran ${pill(ast)} · gaji ${pill(ps.st)}</p></div><div class="row" style="align-items:end">${periodSel()}${btn}</div></div>${tabs}
@@ -1807,7 +1812,7 @@ function vPayroll(){
       <td class="num"><b>${rm(p.gross)}</b></td><td class="num">${rm(p.st.kwspEe)}</td><td class="num">${rm(p.st.socsoEe + p.st.sipEe + p.st.lindungEe)}</td><td class="num">${rm((p.adj.pcb||0) + (p.adj.advance||0) + (p.adj.other||0))}</td><td class="num"><b>${rm(p.net)}</b></td>
       <td><button class="btn sm" data-act="payItem" data-id="${e.id}">Butiran</button></td></tr>`; }).join('') || '<tr><td colspan="11">Tiada pekerja.</td></tr>'}
     <tr style="font-weight:800"><td colspan="5">Jumlah</td><td class="num">${rm(T(p => p.gross))}</td><td class="num">${rm(T(p => p.st.kwspEe))}</td><td class="num">${rm(T(p => p.st.socsoEe + p.st.sipEe + p.st.lindungEe))}</td><td class="num">${rm(T(p => (p.adj.pcb||0) + (p.adj.advance||0) + (p.adj.other||0)))}</td><td class="num">${rm(T(p => p.net))}</td><td></td></tr></tbody></table></div>
-    ${can('pay') ? `<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>Maklumat pembayaran (akaun)</b><span class="row">${outBtns('copyBank').replace(/class="btn /g, 'class="btn sm ')}</span></div><div class="scroll"><table class="stack"><thead><tr><th>Nama</th><th>Pemegang akaun</th><th>Bank</th><th>No. akaun</th><th class="num">Bersih</th></tr></thead><tbody>${rows.map(({e,p}) => `<tr><td>${esc(e.full)}</td><td>${esc(e.bankHolder || e.full)}</td><td>${esc(e.bank)}</td><td>${esc(e.acc)}</td><td class="num"><b>${rm(p.net)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    ${can('pay') ? `<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>Maklumat pembayaran (akaun)</b><span class="row">${xpBtn('', 'copyBank')}</span></div><div class="scroll"><table class="stack"><thead><tr><th>Nama</th><th>Pemegang akaun</th><th>Bank</th><th>No. akaun</th><th class="num">Bersih</th></tr></thead><tbody>${rows.map(({e,p}) => `<tr><td>${esc(e.full)}</td><td>${esc(e.bankHolder || e.full)}</td><td>${esc(e.bank)}</td><td>${esc(e.acc)}</td><td class="num"><b>${rm(p.net)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <p class="note">Kadar sehari = (pokok + elaun tetap) ÷ ${R.workDays} · sejam = sehari ÷ ${R.hoursDay} · OT ${R.otMult}× · hari rehat ≤4j ${R.restHalf} hari, 4–8j ${R.restFull} hari, >8j ${R.restOt}× sejam · PH +${R.phMult} hari, OT PH ${R.phOt}× · UPL/TH ÷ hari kalendar · potongan lewat tiada (guna elaun kehadiran). KWSP ikut julat jadual; PERKESO/SIP/LINDUNG ikut julat RM100 (siling ${rm(R.socsoCap)}). Kadar diubah di Tetapan → Kadar & formula.</p>`;
 }
 const piRow = (it, amt, off, ed) => `<div class="pir" data-row><input type="hidden" name="rid" value="${esc(it.id || '')}">
@@ -2093,12 +2098,12 @@ function vReport(){
   const list = myOutlets(), tabs = outletTabs(list), P = S.period, oid = S.outletSel;
   if (S.repTab === 'individu') { const P = S.period, ds = days(P), staff = S.employees.filter(e => ds.some(d => outletOn(e, d) === oid) || Object.values(recOf(P, e.id).daily).some(x => x.oid === oid));
     if (!staff.some(e => e.id === S.repEmp)) S.repEmp = staff[0]?.id; const e = emp(S.repEmp);
-    return `<div class="ph"><div><h1>Laporan individu</h1><p>${periodLabel(P)} · ${fmtDate(ds[0])} – ${fmtDate(ds.at(-1))}</p></div><div class="row" style="align-items:end">${periodSel()}<label class="f">Pekerja<select id="repEmp">${staff.map(x => `<option value="${x.id}" ${x.id === S.repEmp ? 'selected' : ''}>${esc(x.sys)}</option>`).join('')}</select></label>${e ? `<button class="btn dk" data-act="printIndiv">Cetak / PDF</button>` : ''}</div></div>${seg}${tabs}
+    return `<div class="ph"><div><h1>Laporan individu</h1><p>${periodLabel(P)} · ${fmtDate(ds[0])} – ${fmtDate(ds.at(-1))}</p></div><div class="row" style="align-items:end">${periodSel()}<label class="f">Pekerja<select id="repEmp">${staff.map(x => `<option value="${x.id}" ${x.id === S.repEmp ? 'selected' : ''}>${esc(x.sys)}</option>`).join('')}</select></label>${e ? xpBtn('printIndiv') : ''}</div></div>${seg}${tabs}
       ${e ? `<div class="scroll"><div class="rep indiv">${indivReport(P, e)}</div></div>` : '<p class="mut">Tiada pekerja.</p>'}`; }
   if (S.repTab === 'cuti') { const st = S.employees.filter(e => e.active && curOutlet(e) === oid);
     return `<div class="ph"><div><h1>Baki cuti ${esc(outlet(oid).name)}</h1><p>Tahun ${TODAY.slice(0,4)} · AL terkumpul ikut bulan bekerja</p></div></div>${seg}${tabs}<div class="card scroll" style="padding:0"><table class="stack"><thead><tr><th>Pekerja</th><th>Tahun kerja</th><th class="num">AL (layak / guna / baki)</th><th class="num">MC (layak / guna)</th><th class="num">Hospital</th><th>Status</th></tr></thead><tbody>${st.map(e => { const a = alInfo(e), mc = entOf(e, 'MC'), ho = entOf(e, 'HOS'); return `<tr><td><b>${esc(e.sys)}</b><div class="note">${esc(e.pos)}</div></td><td>${Math.floor(yrsOf(e))} thn</td><td class="num">${a.rate} / ${a.used} / <b>${a.bal}</b></td><td class="num">${mc.cap} / ${mc.used}</td><td class="num">${ho.bal}/${ho.cap}</td><td>${esc(e.status || 'Aktif')}</td></tr>`; }).join('')}</tbody></table></div><p class="note">Baki AL dibayar dalam gaji Disember; kelayakan baharu 1 Januari.</p>`; }
   const rows = staffIn(P, oid).filter(e => payOutlet(P, e) === oid && payVisible(e)).map(e => ({e, p: calcPay(P, e)})), T = f => rows.reduce((t, r) => t + f(r.p), 0);
-  return `<div class="ph"><div><h1>Gaji & caruman ${esc(outlet(oid).name)}</h1><p>${periodLabel(P)} · ${pill(payStOf(P, oid).st)} · untuk KWSP, PERKESO & LHDN</p></div><div class="row" style="align-items:end">${periodSel()}${can('export')?outBtns('copyStat'):''}</div></div>${seg}${tabs}
+  return `<div class="ph"><div><h1>Gaji & caruman ${esc(outlet(oid).name)}</h1><p>${periodLabel(P)} · ${pill(payStOf(P, oid).st)} · untuk KWSP, PERKESO & LHDN</p></div><div class="row" style="align-items:end">${periodSel()}${can('export') ? xpBtn('', 'copyStat') : ''}</div></div>${seg}${tabs}
     <div class="card scroll" style="padding:0"><table style="min-width:900px"><thead><tr><th>Pekerja</th><th>No. KWSP</th><th class="num">Upah KWSP</th><th class="num">KWSP pkj / mjk</th><th>No. PERKESO</th><th class="num">PERKESO pkj / mjk</th><th class="num">SIP pkj / mjk</th><th class="num">LINDUNG</th><th class="num">PCB</th></tr></thead>
     <tbody>${rows.map(({e, p}) => `<tr><td><b>${esc(e.sys)}</b><div class="note">${e.foreign?'Asing':'Lokal'}</div></td><td>${esc(e.epf||'—')}</td><td class="num">${rm(p.Wk)}</td><td class="num">${rm(p.st.kwspEe)} / ${rm(p.st.kwspEr)}</td><td>${esc(e.socso||'—')}</td><td class="num">${rm(p.st.socsoEe)} / ${rm(p.st.socsoEr)}</td><td class="num">${rm(p.st.sipEe)} / ${rm(p.st.sipEr)}</td><td class="num">${rm(p.st.lindungEe)}</td><td class="num">${rm(p.adj.pcb||0)}</td></tr>`).join('')}
     <tr style="font-weight:800"><td colspan="3">Jumlah</td><td class="num">${rm(T(p => p.st.kwspEe))} / ${rm(T(p => p.st.kwspEr))}</td><td></td><td class="num">${rm(T(p => p.st.socsoEe))} / ${rm(T(p => p.st.socsoEr))}</td><td class="num">${rm(T(p => p.st.sipEe))} / ${rm(T(p => p.st.sipEr))}</td><td class="num">${rm(T(p => p.st.lindungEe))}</td><td class="num">${rm(T(p => p.adj.pcb||0))}</td></tr></tbody></table></div>
@@ -2175,6 +2180,7 @@ function openEditor(kind, id){
     ${pay ? `<details class="sec"><summary>Gaji (sulit)</summary><label class="fl"><span class="fh">Gaji pokok (RM)</span><input name="basic" type="number" step="0.01" value="${obj.basic||0}"></label><p class="note" style="margin:6px 0">Elaun & insentif (boleh lebih dari satu, % jualan, KPI Hub) diurus di <b>Gaji → Butiran</b>.${itemsOf(obj).length ? ` Sekarang: ${itemsOf(obj).map(it => esc(it.name)).join(', ')}.` : ''}</p>
       <label class="fl"><span class="fh">Kategori caruman</span><select name="foreign"><option value="0">Lokal</option><option value="1" ${obj.foreign?'selected':''}>Pekerja asing</option></select></label><label class="fl"><span class="fh">Layak OT</span><select name="otOk"><option value="1">Ya</option><option value="0" ${obj.otOk===false?'selected':''}>Tidak</option></select></label>
       ${(obj.incr||[]).length ? `<div class="note" style="padding:8px 0">Sejarah kenaikan: ${obj.incr.map(x => `${fmtDate(x.at)} ${rm(x.from)} → ${rm(x.to)} (${esc(x.by)})`).join(' · ')}</div>` : ''}</details>` : ''}
+    ${kind === 'emp' && LVL() >= 5 && !obj._new ? credSec(obj) : ''}
     ${kind === 'out' && !ro ? `<label class="fl"><span class="fh">Minimum staf bertugas sehari (semakan roster)</span><input name="minStaff" type="number" min="1" max="30" value="${obj.minStaff ?? 3}"></label>` : ''}`,
     ro ? null : fd => { const pid0 = obj.machineId; F.forEach(([, fs]) => fs.forEach(([k]) => { if (fd.has(k)) { let v = String(fd.get(k)).trim(); if (['full','sys','pos'].includes(k)) v = v.toUpperCase(); obj[k] = v; } }));
       if (kind === 'emp') { const dup = pidDup(obj); var dupW = dup ? ` · ⚠ Person ID ${fd.get('machineId')} sudah digunakan oleh ${dup.sys} — tidak ditukar` : ''; if (dup) obj.machineId = pid0 || ''; if (!obj.sys && obj.full) obj.sys = sysOf(obj.full); }
@@ -2215,7 +2221,7 @@ function vRoster(){
   return `<div class="ph"><div><h1>Roster ${esc(outlet(oid).name)}</h1><p>${monthLabel(M)} · ${pill(st.st)}${st.by?` <span class="mut">oleh ${esc(st.by)}</span>`:''}</p></div>
     <div class="row" style="align-items:end"><label class="f">Bulan<select id="rMonth">${rosterMonths().map(m => `<option value="${m}" ${m===M?'selected':''}>${monthLabel(m)}</option>`).join('')}</select></label>
     ${edit?`<button class="btn" data-act="rPattern">Tetapkan hari off & bahagian</button><button class="btn" data-act="rCopy">Salin bulan lepas</button>${st.st==='draf'?`<button class="btn pri" data-act="rPub">Terbitkan kepada staf</button>`:`<button class="btn" data-act="rDraft">Ubah semula (draf)</button>`}`:''}
-    <button class="btn dk" data-act="printRosterCal">Cetak A4</button></div></div>${tabs}${rosterCheckCard(M, oid)}${rSeg()}
+    ${xpBtn('printRosterCal')}</div></div>${tabs}${rosterCheckCard(M, oid)}${rSeg()}
     ${hs.length ? `<div class="phbar">Cuti umum bulan ini: ${hs.map(h => `<b>${esc(h.name)}</b> (${dShort(h.d)})`).join(' · ')}</div>` : ''}
     <p class="note" style="margin:0 0 6px">Waktu kerja tetap ${esc(S.shifts[0]?.start || '10:00')}–${esc(S.shifts[0]?.end || '22:00')} (8 jam + OT, rehat ${S.shifts[0]?.brk ?? 60} minit). Roster menentukan siapa kerja & bahagian masing-masing.</p>
     <div class="leg">${S.shifts.map(x => `<span style="background:${x.color};color:#1f2937">${x.id} ${esc(x.name)}</span>`).join('')}<span class="k-O">Off</span><span class="k-AL">Cuti</span><span class="k-PH">PH</span></div>
@@ -2336,7 +2342,7 @@ document.addEventListener('click', ev => {
 function attMethods(P, oid, locked){
   if (locked) return '';
   return `<div class="meth"><div><b>1 · Ikut jadual</b><span>Pilih hari off setiap pekerja di senarai nama — hari kerja dikira sendiri.</span></div>
-    <div><b>2 · Import fail mesin</b><span>Bukti sokongan — lewat, jam kerja, OT & semak padanan.</span>${can('import') ? '<a href="#import" class="btn sm">Import</a>' : ''}</div>
+    <div><b>2 · Fail mesin</b><span>${can('import') ? 'Bukti sokongan — lewat, jam kerja, OT & semak padanan.' : 'Dimuat naik oleh pejabat — lewat & jam kerja ditunjuk di sini.'}</span>${can('import') ? '<a href="#import" class="btn sm">Import</a>' : ''}</div>
     <div><b>3 · Key in manual</b><span>Tekan tarikh di kalendar, kemudian tukar status pekerja di senarai nama.</span></div></div>`;
 }
 function reconData(P, oid){
@@ -2353,7 +2359,7 @@ function reconData(P, oid){
 }
 function reconCard(P, oid, locked){
   const D = reconData(P, oid), has = D.some(x => x.punch);
-  if (!has) return `<div class="card" style="margin-bottom:12px"><b>Semakan mesin kehadiran</b><p class="note" style="margin:4px 0 0">Belum ada rekod mesin untuk ${periodLabel(P)}. Hari kerja dikira dari roster & cuti. Import fail mesin untuk semak lewat dan padanan.</p></div>`;
+  if (!has) return `<div class="card" style="margin-bottom:12px"><b>Semakan mesin kehadiran</b><p class="note" style="margin:4px 0 0">Belum ada rekod mesin untuk ${periodLabel(P)}. Hari kerja dikira dari roster & cuti. ${can('import') ? 'Import fail mesin untuk semak lewat dan padanan.' : 'Pejabat akan muat naik fail mesin.'}</p></div>`;
   const T = k => D.reduce((t, x) => t + (Array.isArray(x[k]) ? x[k].length : x[k]), 0), bad = T('nop') + T('offp');
   return `<div class="card" style="margin-bottom:12px;${bad ? 'border-color:var(--red)' : ''}"><div class="row" style="justify-content:space-between"><b>Semakan sistem vs mesin</b><span class="note">${periodLabel(P)} hingga ${dShort(TODAY < days(P).at(-1) ? TODAY : days(P).at(-1))}</span></div>
     <div class="itiles" style="margin-top:8px"><div class="it"><b style="color:${T('late') ? '#c62828' : 'inherit'}">${T('late')}</b><span>kali lewat · ${hmShort(T('lateM')) || '0'}</span></div><div class="it"><b style="color:${T('nop') ? '#c62828' : 'inherit'}">${T('nop')}</b><span>hari kerja tiada punch</span></div><div class="it"><b style="color:${T('offp') ? '#b8862b' : 'inherit'}">${T('offp')}</b><span>punch pada hari off / cuti</span></div><div class="it"><b>${hmShort(T('short')) || '0'}</b><span>kurang jam</span></div></div>
@@ -2488,7 +2494,7 @@ function empCal(P, e, oid, locked){
   const lv = ['O','MC','UPL','EL','AL','PH','CK','TH'].filter(x => s.c[x]).map(x => `<span class="k-${x}">${EC_LBL[x]} ${s.c[x]}</span>`).join('');
   const dl = ds.filter(d => outletOn(e, d) === oid).map(d => r.daily[d]).filter(Boolean), sm = k => dl.reduce((t, x) => t + (x[k] || 0), 0), np = dl.filter(x => x.in || x.out).length, nmiss = dl.filter(x => x.miss).length;
   return `<div class="ecw"><div class="ers"><div><small>Hari ada punch</small><b>${np}</b></div><div><small>Lewat</small><b>${sm('late') ? hm(sm('late')) : '—'}</b></div><div><small>Jam kerja</small><b>${hm(sm('work'))}</b></div><div><small>OT</small><b>${sm('ot') ? hm(sm('ot')) : '—'}</b></div><div><small>Punch tak lengkap</small><b>${nmiss || '—'}</b></div></div>
-    <div class="row" style="justify-content:flex-end;margin-bottom:6px">${outBtns('empRep').replace(/data-act="empRep"/g, `data-act="empRep" data-e="${e.id}" data-o="${oid}"`).replace(/class="btn /g, 'class="btn sm ')}</div>
+    <div class="row" style="justify-content:flex-end;margin-bottom:6px">${xpBtn('', 'empRep', `data-e="${e.id}" data-o="${oid}"`)}</div>
     <div class="ecs"><span class="k-W">Kerja ${workDaysOf(P, e, oid)}</span>${lv}</div>
     <div class="ech">${['Isn','Sel','Rab','Kha','Jum','Sab','Ahd'].map(x => `<span>${x}</span>`).join('')}</div><div class="ecg">${cells}</div>
     <p class="note" style="margin:6px 0 0">${locked ? '' : 'Tekan tarikh untuk tukar status atau clock in / out. '}* = tunggu sijil MC · masa emas = diubah. ${periodRange(P)}</p></div>`;
@@ -2558,7 +2564,7 @@ async function prepPdf(v, orient){
     const name = `${t}${sub ? ' ' + sub : ''}`.replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_').slice(0, 80) + '.pdf';
     v._pdf = {blob: pdf.output('blob'), name, title: t};
     const can = canShareFile(v._pdf.blob, name, 'application/pdf'), sv = v.querySelector('[data-act=savePdf]'), stt = v.querySelector('.pvst');
-    v.querySelectorAll('.pvbtns button').forEach(b => b.disabled = false); if (btn) btn.dataset.mode = can ? 'share' : 'save'; if (sv) sv.dataset.mode = can ? 'share' : 'save';
+    v.querySelectorAll('.pvbtns button').forEach(b => b.disabled = false); if (btn) btn.dataset.mode = can ? 'share' : 'save'; if (sv) sv.dataset.mode = v._xp === 'save' ? 'save' : can ? 'share' : 'save';
     if (stt) stt.textContent = `${name} · ${Math.max(1, Math.round(v._pdf.blob.size / 1024))} KB`;
   } catch { const stt = v.querySelector('.pvst'); if (stt) stt.textContent = 'PDF tidak dapat disediakan — cuba lagi'; }
 }
@@ -2638,7 +2644,7 @@ function analyseSummary(rows, hi, H, file){
   if (!out.length) return toast('Tiada data dalam Attendance Report');
   out.forEach(x => { if (x.e) x.oid = outletOn(x.e, days(P).at(-1)) || x.oid; });
   out.sort((a, b) => (a.e ? 0 : 1) - (b.e ? 0 : 1) || String(outlet(a.oid)?.name || '').localeCompare(String(outlet(b.oid)?.name || '')) || a.name.localeCompare(b.name));
-  IMPS = {file, P, rows: out}; if (P !== S.period) S.period = P; render();
+  IMPS = {file, P, rows: out}; impFillPid(out); if (P !== S.period) S.period = P; render();
 }
 function impApplySummary(){
   const mine = new Set(myOutlets().map(o => o.id)), P = IMPS.P, M = ((S.machSum ||= {})[P] ||= {}); let n = 0;
@@ -2648,20 +2654,25 @@ function impApplySummary(){
 }
 function impPreview(){
   const mine = new Set(myOutlets().map(o => o.id)), C = S.cfg, P = IMP?.P || IMPS?.P;
-  const grp = rows => { const g = {}; rows.forEach((r, ri) => (g[r.e ? r.oid || '?' : '?'] ||= []).push([r, ri])); return Object.entries(g).sort(([a], [b]) => (a === '?') - (b === '?') || String(outlet(a)?.name || '').localeCompare(String(outlet(b)?.name || ''))); };
-  const link = (r, ri, kind) => `<select data-implink="${ri}" data-kind="${kind}" style="min-height:36px;font-size:14px;max-width:220px"><option value="">— pilih pekerja —</option>${S.employees.filter(e => e.active).sort((a, b) => a.sys.localeCompare(b.sys)).map(e => `<option value="${e.id}" ${r.e?.id === e.id ? 'selected' : ''}>${esc(e.sys)} · ${esc(outlet(curOutlet(e))?.name || '')}</option>`).join('')}</select>`;
-  const head = (oid, list) => `<tr class="grp"><td colspan="9"><b>${oid === '?' ? '⚠ Tidak dipadankan — pilih pekerja (sistem akan ingat)' : esc(outlet(oid)?.name || oid)}</b> <span class="note">${list.length} pekerja${oid !== '?' && !mine.has(oid) ? ' · bukan cawangan anda — tidak disimpan' : ''}</span></td></tr>`;
+  const oname = o => String(outlet(o)?.name || '');
+  const guess = rows => { const c = {}; rows.forEach(r => { if (r.e && r.oid && r.key) { const k = r.key[0]; ((c[k] ||= {})[r.oid] = (c[k][r.oid] || 0) + 1); } }); const m = {}; Object.entries(c).forEach(([k, v]) => { const L = Object.entries(v).sort((a, b) => b[1] - a[1]), tot = L.reduce((t, x) => t + x[1], 0); if (L[0][1] >= 2 && L[0][1] / tot >= .7) m[k] = L[0][0]; }); return m; };
+  const grp = rows => { const g = {}, gs = guess(rows); rows.forEach((r, ri) => { const k = r.e ? r.oid || '?' : '?' + (gs[(r.key || '')[0]] || ''); (g[k] ||= []).push([r, ri]); });
+    Object.values(g).forEach(l => l.sort(([a], [b]) => String(a.key).localeCompare(String(b.key), undefined, {numeric: true}) || a.name.localeCompare(b.name)));
+    return Object.entries(g).sort(([a], [b]) => (a[0] === '?') - (b[0] === '?') || (a === '?') - (b === '?') || oname(a.replace('?', '')).localeCompare(oname(b.replace('?', '')))); };
+  const link = (r, ri, kind) => `<select data-implink="${ri}" data-kind="${kind}" style="min-height:36px;font-size:14px;max-width:220px"><option value="">— pilih pekerja —</option>${(() => { const by = {}; S.employees.filter(e => e.active).forEach(e => (by[curOutlet(e) || ''] ||= []).push(e)); const first = r.gOid || '';
+    return Object.entries(by).sort(([a], [b]) => (b === first) - (a === first) || (a === '') - (b === '') || oname(a).localeCompare(oname(b))).map(([o, l]) => `<optgroup label="${esc(oname(o) || 'Tiada cawangan')}${o && o === first ? ' (dijangka)' : ''}">${l.sort((a, b) => a.sys.localeCompare(b.sys)).map(e => `<option value="${e.id}" ${r.e?.id === e.id ? 'selected' : ''}>${esc(e.sys)}</option>`).join('')}</optgroup>`).join(''); })()}</select>`;
+  const head = (oid, list) => `<tr class="grp"><td colspan="9"><b>${oid[0] === '?' ? `⚠ Tidak dipadankan${oid.length > 1 ? ' · ' + esc(oname(oid.slice(1))) : ''} — pilih pekerja (sistem akan ingat)` : esc(outlet(oid)?.name || oid)}</b> <span class="note">${list.length} pekerja${oid.length > 1 && oid[0] === '?' ? ' · cawangan dijangka ikut Person ID' : ''}${oid[0] !== '?' && !mine.has(oid) ? ' · bukan cawangan anda — tidak disimpan' : ''}</span></td></tr>`;
   let tc = '';
   if (IMP) { const G = grp(IMP.rows);
-    tc = `<div class="card" style="margin-top:14px"><h2 style="font-size:20px;margin:0">Timecard Management · punch harian</h2><p class="note">${esc(IMP.file)} · ${IMP.punches} rekod · ${IMP.rows.filter(r => r.e).length} pekerja dipadankan · ${G.filter(([o]) => o !== '?').length} cawangan · tempoh ${periodLabel(IMP.P)} (${periodRange(IMP.P)})</p>
+    tc = `<div class="card" style="margin-top:14px"><h2 style="font-size:20px;margin:0">Timecard Management · punch harian</h2><p class="note">${esc(IMP.file)} · ${IMP.punches} rekod · ${IMP.rows.filter(r => r.e).length} pekerja dipadankan · ${G.filter(([o]) => o[0] !== '?').length} cawangan · tempoh ${periodLabel(IMP.P)} (${periodRange(IMP.P)})</p>
     <div class="scroll"><table class="stack"><thead><tr><th>Di mesin</th><th>Pekerja dalam sistem</th><th class="num">Hari ada punch</th><th class="num">Lewat</th><th class="num">Hari lewat</th><th class="num">Jam kerja</th><th class="num">OT</th><th class="num">Punch tak lengkap</th></tr></thead><tbody>
-    ${G.map(([oid, list]) => head(oid, list) + list.map(([r, ri]) => `<tr><td>${esc(r.key)}<div class="note">${esc(r.name)}</div></td><td>${r.e && !r.pick ? `<b>${esc(r.e.sys)}</b><div class="note">${esc(r.e.full)}</div>` : link(r, ri, 'tc')}</td><td class="num">${r.days.length}</td><td class="num">${r.late ? `<span class="warn">${hm(r.late)}</span>` : '—'}</td><td class="num">${r.days.filter(x => x.late).length || '—'}</td><td class="num">${hm(r.work)}</td><td class="num">${r.ot ? hm(r.ot) : '—'}</td><td class="num">${r.days.filter(x => x.miss).length || '—'}</td></tr>`).join('')).join('')}</tbody></table></div></div>`; }
+    ${G.map(([oid, list]) => head(oid, list) + list.map(([r, ri]) => (r.gOid = oid[0] === '?' ? oid.slice(1) : '', '') + `<tr><td>${esc(r.key)}<div class="note">${esc(r.name)}</div></td><td>${r.e && !r.pick ? `<b>${esc(r.e.sys)}</b><div class="note">${esc(r.e.full)}</div>` : link(r, ri, 'tc')}</td><td class="num">${r.days.length}</td><td class="num">${r.late ? `<span class="warn">${hm(r.late)}</span>` : '—'}</td><td class="num">${r.days.filter(x => x.late).length || '—'}</td><td class="num">${hm(r.work)}</td><td class="num">${r.ot ? hm(r.ot) : '—'}</td><td class="num">${r.days.filter(x => x.miss).length || '—'}</td></tr>`).join('')).join('')}</tbody></table></div></div>`; }
   let sm = '';
   if (IMPS) { const G = grp(IMPS.rows), tcOf = e => IMP?.rows.find(r => r.e?.id === e.id);
     sm = `<div class="card" style="margin-top:14px"><h2 style="font-size:20px;margin:0">Attendance Report · ringkasan sebulan</h2><p class="note">${esc(IMPS.file)} · ${IMPS.rows.length} pekerja · tempoh ${periodLabel(IMPS.P)}${IMP ? ' · dibandingkan dengan Timecard' : ''}</p>
     <div class="scroll"><table class="stack"><thead><tr><th>Di mesin</th><th>Pekerja dalam sistem</th><th>Person ID</th><th class="num">Lewat (mesin)</th><th class="num">Pulang awal</th><th class="num">Jam kerja</th><th class="num">Jumlah jam</th><th class="num">Hari kerja (jadual)</th><th>Semakan</th></tr></thead><tbody>
-    ${G.map(([oid, list]) => head(oid, list) + list.map(([r, ri]) => { const t = r.e && tcOf(r.e), sched = r.e ? workDaysOf(IMPS.P, r.e, r.oid) : 0, flag = r.none ? '<span class="warn">Tiada rekod mesin</span>' : r.late >= 600 ? '<span class="warn">Lewat tinggi</span>' : t && Math.abs(t.lateRaw - r.late) > 15 ? `<span class="warn">Beza dgn timecard ${hm(Math.abs(t.lateRaw - r.late))}</span>` : t ? '✓ padan timecard' : '✓';
-      return `<tr><td>${esc(r.key)}<div class="note">${esc(r.name)}</div></td><td>${r.e && !r.pick ? `<b>${esc(r.e.sys)}</b>${impNameWarn(r)}` : link(r, ri, 'sm')}</td><td>${!r.e ? '—' : String(r.e.machineId || '') === r.key ? '<span style="color:#2e9e4f">✓ sama</span>' : !r.e.machineId || r.pick ? `<b style="color:#2e7d32">+ diisi ${esc(r.key)}</b>` : `<span class="warn">beza (${esc(r.e.machineId)})</span>`}</td><td class="num">${r.late ? `<span class="warn">${hm(r.late)}</span>` : '—'}</td><td class="num">${r.early ? hm(r.early) : '—'}</td><td class="num">${r.work ? hm(r.work) : '—'}</td><td class="num">${r.tot ? hm(r.tot) : '—'}</td><td class="num">${r.e ? sched : '—'}</td><td>${flag}</td></tr>`; }).join('')).join('')}</tbody></table></div></div>`; }
+    ${G.map(([oid, list]) => head(oid, list) + list.map(([r, ri]) => { r.gOid = oid[0] === '?' ? oid.slice(1) : ''; const t = r.e && tcOf(r.e), sched = r.e ? workDaysOf(IMPS.P, r.e, r.oid) : 0, flag = r.none ? '<span class="warn">Tiada rekod mesin</span>' : r.late >= 600 ? '<span class="warn">Lewat tinggi</span>' : t && Math.abs(t.lateRaw - r.late) > 15 ? `<span class="warn">Beza dgn timecard ${hm(Math.abs(t.lateRaw - r.late))}</span>` : t ? '✓ padan timecard' : '✓';
+      return `<tr><td>${esc(r.key)}<div class="note">${esc(r.name)}</div></td><td>${r.e && !r.pick ? `<b>${esc(r.e.sys)}</b>${impNameWarn(r)}` : link(r, ri, 'sm')}</td><td>${!r.e ? '—' : String(r.e.machineId || '') === r.key ? (r.pidSet ? `<b style="color:#2e7d32">✓ diisi ${esc(r.key)}</b>` : '<span style="color:#2e9e4f">✓ sama</span>') : !r.e.machineId || r.pick ? `<b style="color:#2e7d32">+ diisi ${esc(r.key)}</b>` : `<span class="warn">beza (${esc(r.e.machineId)})</span>`}</td><td class="num">${r.late ? `<span class="warn">${hm(r.late)}</span>` : '—'}</td><td class="num">${r.early ? hm(r.early) : '—'}</td><td class="num">${r.work ? hm(r.work) : '—'}</td><td class="num">${r.tot ? hm(r.tot) : '—'}</td><td class="num">${r.e ? sched : '—'}</td><td>${flag}</td></tr>`; }).join('')).join('')}</tbody></table></div></div>`; }
   const ok = (IMP?.rows.some(r => r.e && (LVL() >= 3 || r.days.some(x => mine.has(outletOn(r.e, x.d) || r.oid))))) || (IMPS?.rows.some(r => r.e && (LVL() >= 3 || mine.has(r.oid))));
   return `<div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between"><h2 style="font-size:22px;margin:0">Semak sebelum simpan · ${periodLabel(P)}</h2><div class="row"><button class="btn" data-act="impCancel">Batal</button><button class="btn pri" data-act="impApply" ${ok ? '' : 'disabled'}>Simpan ke kehadiran</button></div></div>
     <p class="note" style="margin:6px 0 0">Cawangan dikesan dari rekod pekerja. Rekod ikut Person ID — pekerja yang pindah cawangan kekal satu rekod; setiap hari disimpan ke cawangan pada tarikh itu.</p></div>${tc}${sm}`;
@@ -2670,8 +2681,8 @@ document.addEventListener('change', ev => {
   const t = ev.target.closest('[data-implink][data-kind]'); if (!t) return; ev.v2done = true;
   const L = t.dataset.kind === 'sm' ? IMPS : IMP, r = L?.rows[+t.dataset.implink]; if (!r) return;
   const e = t.value ? emp(t.value) : null; r.e = e; r.pick = !!e; r.oid = e ? (outletOn(e, days(L.P).at(-1)) || curOutlet(e)) : '';
-  if (e && t.dataset.kind === 'sm') { if (!e.machineId && r.key) e.machineId = r.key; }
-  if (e && t.dataset.kind === 'tc') { if (!e.mname && r.name) e.mname = r.name; if (!e.machineId && r.key) e.machineId = r.key; }
+  if (e && t.dataset.kind === 'tc' && !e.mname && r.name) e.mname = r.name;
+  if (e && r.key) { setPid(e, r.key); r.pidSet = true; logAct(`Person ID ${r.key} → ${e.sys} (padan manual import)`); save(); toast(`Person ID ${r.key} disimpan untuk ${e.sys}`); }
   render();
 }, true);
 
@@ -2790,6 +2801,100 @@ function staffGroups(staff){
   if (fx.length) out.push(['🌏 Pekerja asing', srt(fx)]);
   return out;
 }
+
+
+/* ---------- Satu butang Export: pilih fail, kemudian WhatsApp atau Simpan ---------- */
+let XPMODE = null;
+const ICO_XP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+const xpBtn = (pdf = '', xl = '', extra = '') => (pdf || xl) ? `<button class="btn sm xpb" data-act="xp" data-pdf="${pdf}" data-xl="${xl}" ${extra}>${ICO_XP} Export</button>` : '';
+function xpSheet(src){
+  document.getElementById('xpv')?.remove();
+  const pdf = src.dataset.pdf, xl = src.dataset.xl, v = document.createElement('div'); v.id = 'xpv'; v.className = 'glass'; v._src = src;
+  const opt = (k, ic, t, d) => `<label class="xpo"><input type="radio" name="xpf" value="${k}"><span class="xpi">${ic}</span><span><b>${t}</b><small>${d}</small></span></label>`;
+  v.innerHTML = `<div class="pvcard xpc" role="dialog" aria-modal="true" aria-label="Export"><div class="pvhd"><div><b>Export</b><small>Pilih fail, kemudian hantar atau simpan</small></div></div>
+    <div class="xpl">${pdf ? opt('pdf', '📄', 'PDF A4', 'Dokumen sedia cetak, dengan pratonton') : ''}${xl ? opt('xl', '📊', 'Excel', 'Data jadual — boleh diubah & dikira') : ''}</div>
+    <div class="xpb2"><button class="btn wa" data-act="xpGo" data-m="wa" disabled>${ICO_WA} WhatsApp</button><button class="btn" data-act="xpGo" data-m="save" disabled>⬇ Simpan</button></div>
+    <button class="btn ghost" data-act="xpClose" style="width:100%">Tutup</button></div>`;
+  document.body.append(v);
+  const r = v.querySelectorAll('input[name=xpf]'); if (r.length === 1) r[0].checked = true;
+  const upd = () => v.querySelectorAll('[data-act=xpGo]').forEach(b => b.disabled = !v.querySelector('input[name=xpf]:checked')); upd();
+  v.addEventListener('change', upd); v.addEventListener('click', ev => { if (ev.target === v) v.remove(); });
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=xp],[data-act=xpGo],[data-act=xpClose]'); if (!t) return; ev.v2done = true; ev.preventDefault(); ev.stopPropagation();
+  if (t.dataset.act === 'xp') { xpSheet(t); return; }
+  const v = document.getElementById('xpv'); if (!v) return;
+  if (t.dataset.act === 'xpClose') { v.remove(); return; }
+  const f = v.querySelector('input[name=xpf]:checked')?.value, src = v._src, m = t.dataset.m; if (!f) return; v.remove();
+  const b = document.createElement('button'); b.hidden = true;
+  Object.entries(src.dataset).forEach(([k, x]) => { if (!['act','pdf','xl'].includes(k)) b.dataset[k] = x; });
+  if (f === 'pdf') { b.dataset.act = src.dataset.pdf; XPMODE = m; } else { b.dataset.act = src.dataset.xl; b.dataset.out = m === 'wa' ? 'wa' : 'x'; }
+  (src.isConnected ? src.parentNode : document.querySelector('main') || document.body).appendChild(b); b.click(); b.remove();
+  setTimeout(() => { XPMODE = null; }, 50);
+}, true);
+
+
+/* ---------- Log masuk pekerja (pemilik sahaja) ---------- */
+function loginCell(e){
+  const u = userOfEmp(e);
+  if (!u) return `<td><span class="mut">Belum daftar app</span></td>`;
+  return `<td><b>@${esc(u.user)}</b><div class="note">${esc(RL(u.role)?.name || u.role)}</div>${u.id !== me().id ? `<button class="btn sm" style="margin-top:6px" data-act="empEdit" data-id="${e.id}" data-cred="1">🔑 Log masuk</button>` : ''}</td>`;
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=empLogin]'); if (!t) return; ev.v2done = true; ev.stopPropagation();
+  if (LVL() < 5) return toast('Pemilik sahaja');
+  const e = emp(t.dataset.id), u = e && userOfEmp(e); if (!u) return;
+  dialog(`<h2>Log masuk ${esc(e.sys)}</h2>
+    <div class="ios-list"><div class="ios-row plain"><span class="tx">Nama pengguna</span><b>@${esc(u.user)}</b></div><div class="ios-row plain"><span class="tx">Peranan</span><b>${esc(RL(u.role)?.name || u.role)}</b></div><div class="ios-row plain"><span class="tx">Kata laluan</span><b>•••••••• <span class="mut">(disulitkan)</span></b></div></div>
+    <p class="note" style="margin:0">Kata laluan disimpan secara disulitkan — tiada sesiapa boleh melihatnya, termasuk pemilik. Jika pekerja lupa, tekan <b>Set semula</b>: log masuk lama dipadam dan pekerja cipta kata laluan baharu sendiri dengan nama pengguna yang sama.</p>`,
+    () => { if (window.apResetLogin) window.apResetLogin(u.user); else toast(`Log masuk @${u.user} diset semula — pekerja cipta kata laluan baharu semasa log masuk`); logAct(`set semula log masuk @${u.user}`); }, 'Set semula');
+}, true);
+
+
+/* ---------- Person ID terus diisi bila dipadankan ---------- */
+function setPid(e, key){
+  const k = pidN(key); if (!k) return false;
+  S.employees.forEach(x => { if (x !== e && pidN(x.machineId) === k) x.machineId = ''; });
+  if (pidN(e.machineId) === k) return false; e.machineId = String(key).trim(); return true;
+}
+function impFillPid(rows){
+  if (!can('import')) return; let n = 0;
+  rows.forEach(r => { if (r.e && r.key && !r.e.machineId && !pidDupKey(r.key, r.e)) { r.e.machineId = String(r.key).trim(); r.pidSet = true; n++; } });
+  if (n) { logAct(`import: ${n} Person ID diisi automatik`); save(); toast(`${n} Person ID diisi terus ke maklumat pekerja`); }
+}
+const pidDupKey = (key, e) => S.employees.some(x => x !== e && pidN(x.machineId) === pidN(key));
+
+
+/* ---------- Log masuk (sulit) — pemilik sahaja ---------- */
+const credGet = async user => window.apCredGet ? window.apCredGet(user) : ((S.credsDemo ||= {})[user] || null);
+const credSet = async (user, pw) => { if (window.apCredSet) return window.apCredSet(user, pw); (S.credsDemo ||= {})[user] = {pw, at: new Date().toISOString(), by: me().name}; save(); return true; };
+function credSec(e){
+  const u = userOfEmp(e);
+  return `<details class="sec cred" data-cred="${e.id}"><summary>Log masuk (sulit) · pemilik sahaja</summary>
+    ${u ? `<div class="ios-list" style="margin:8px 0"><div class="ios-row plain"><span class="tx">Nama pengguna</span><b>@${esc(u.user)}</b><button type="button" class="ia" data-act="credCopy" data-v="${esc(u.user)}" aria-label="Salin nama pengguna">${ico('M8 8h12v12H8zM4 16V4h12')}</button></div>
+      <div class="ios-row plain"><span class="tx">Kata laluan</span><b class="credpw" data-show="0">••••••••</b><button type="button" class="ia" data-act="credEye" aria-label="Tunjuk kata laluan">${ico('M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z')}</button><button type="button" class="ia" data-act="credCopy" data-pw="1" aria-label="Salin kata laluan">${ico('M8 8h12v12H8zM4 16V4h12')}</button></div>
+      <div class="ios-row plain"><span class="tx">Peranan</span><b>${esc(RL(u.role)?.name || u.role)}</b></div></div>
+      <p class="note credst" style="margin:0 0 8px">Memuatkan…</p>
+      <div class="row" style="gap:8px;flex-wrap:nowrap"><input class="credin" type="text" minlength="6" placeholder="Kata laluan baharu (min. 6)" autocomplete="off" style="flex:1"><button type="button" class="btn sm" data-act="credSet" data-u="${esc(u.user)}">Tetapkan</button></div>`
+      : `<p class="note" style="margin:8px 0">Pekerja ini belum daftar app — tiada log masuk.</p>`}</details>`;
+}
+async function credLoad(d){
+  const e = emp(d.dataset.cred), u = e && userOfEmp(e), st = d.querySelector('.credst'); if (!u || !st) return;
+  const c = await credGet(u.user); d._pw = c?.pw || '';
+  st.textContent = c?.pw ? `Direkod ${c.at ? fmtDate(String(c.at).slice(0, 10)) : ''}${c.by ? ' · ' + c.by : ''}` : 'Belum direkod — akan direkod bila pekerja log masuk seterusnya, atau tetapkan kata laluan baharu di bawah.';
+  const pw = d.querySelector('.credpw'); if (pw && !c?.pw) pw.textContent = '— belum direkod —';
+}
+document.addEventListener('click', ev => { const t = ev.target.closest('[data-act=empEdit][data-cred]'); if (!t) return; setTimeout(() => { const d = document.querySelector('dialog[open] details.cred'); if (d) { d.open = true; d.scrollIntoView({block: 'center'}); } }, 350); });
+document.addEventListener('toggle', ev => { const d = ev.target; if (d.matches?.('details.cred') && d.open && LVL() >= 5) credLoad(d); }, true);
+document.addEventListener('click', async ev => {
+  const t = ev.target.closest('[data-act=credEye],[data-act=credCopy],[data-act=credSet]'); if (!t) return; ev.v2done = true; ev.preventDefault(); ev.stopPropagation();
+  if (LVL() < 5) return toast('Pemilik sahaja');
+  const d = t.closest('details.cred'), pwEl = d?.querySelector('.credpw');
+  if (t.dataset.act === 'credEye') { if (!d._pw) return toast('Kata laluan belum direkod'); const on = pwEl.dataset.show !== '1'; pwEl.dataset.show = on ? '1' : '0'; pwEl.textContent = on ? d._pw : '••••••••'; return; }
+  if (t.dataset.act === 'credCopy') { const v = t.dataset.pw ? d._pw : t.dataset.v; if (!v) return toast('Belum direkod'); try { await navigator.clipboard.writeText(v); toast('Disalin'); } catch { toast(v); } return; }
+  const inp = d.querySelector('.credin'), v = inp.value.trim(); if (v.length < 6) return toast('Kata laluan sekurang-kurangnya 6 aksara');
+  t.disabled = true; try { const ok = await credSet(t.dataset.u, v); if (ok === false) return; d._pw = v; pwEl.textContent = '••••••••'; pwEl.dataset.show = '0'; inp.value = ''; d.querySelector('.credst').textContent = `Direkod ${fmtDate(TODAY)} · ${me().name}`; logAct(`tetapkan kata laluan @${t.dataset.u}`); toast(`Kata laluan @${t.dataset.u} ditetapkan — beritahu pekerja`); } finally { t.disabled = false; }
+}, true);
 
 /* ======================= Artisan Krew · lapisan data live (Supabase) ======================= */
 const sb = window.supabase.createClient('https://baovblilprckjumgkxgx.supabase.co', 'sb_publishable_6IdcXqZZWTJOe5T0mROPlw_H9LH0Xsl', {auth: {persistSession: true, storageKey: 'ap-auth'}});
@@ -2931,7 +3036,7 @@ async function apLogin(f){
       if (!s2.data.session) return toast('Akaun dicipta tetapi belum aktif. Hubungi pemilik sistem.');
       toast('Kata laluan anda telah ditetapkan');
     }
-    const { data: { user } } = await sb.auth.getUser(); await apAfterAuth(user);
+    const { data: { user } } = await sb.auth.getUser(); await apAfterAuth(user); apNotePw(pw);
   } finally { apBtn(f, false); }
 }
 function vLogin(){
@@ -2953,13 +3058,16 @@ async function apSetup(f){
     if (!s2.data.session) return toast('Akaun dicipta tetapi belum aktif — matikan "Confirm email" dalam Supabase Auth.');
     const c = await sb.rpc('ap_claim_owner', {p_username: user, p_uid: uid}); if (c.error) return toast(c.error.message);
     S = apBlank(); S.company.name = String(fd.get('co') || '').trim(); S.users = [{id: uid, name: String(fd.get('name')).trim(), user, role: 'owner', outlets: []}];
-    AP_READY = true; AP_EMPTY = false; S.me = uid; apSnap = {}; logAct('persediaan pertama — akaun pemilik didaftarkan');
+    AP_READY = true; AP_EMPTY = false; S.me = uid; apSnap = {}; logAct('persediaan pertama — akaun pemilik didaftarkan'); apNotePw(pw);
     apSync(); await apQ; await apLoad(true); S.me = uid; S.setTab = 'outlet'; apSubscribe(); location.hash = 'tetapan'; render(); toast('Sistem sedia — daftar outlet dahulu');
   } finally { apBtn(f, false); }
 }
 const uid0 = () => Math.random().toString(36).slice(2, 9);
+const apNotePw = pw => { try { sb.rpc('ap_cred_note', {p_pw: pw}).then(() => {}, () => {}); } catch {} };
+window.apCredGet = async user => { const r = await sb.rpc('ap_cred_get', {p_username: user}); if (r.error) { toast(r.error.message); return null; } return r.data; };
+window.apCredSet = async (user, pw) => { const r = await sb.rpc('ap_cred_set', {p_username: user, p_pw: pw}); if (r.error) { toast(r.error.message); return false; } return true; };
 async function apResetLogin(username){ const r = await sb.rpc('ap_reset_member', {p_username: username}); toast(r.error ? r.error.message : `Log masuk ${username} diset semula — pengguna cipta kata laluan baharu semasa log masuk`); }
-async function apChangePwd(fd){ const a = String(fd.get('a')), b = String(fd.get('b')); const chk = await sb.auth.signInWithPassword({email: apMail(me().user), password: a}); if (chk.error) return toast('Kata laluan semasa salah'); const r = await sb.auth.updateUser({password: b}); toast(r.error ? r.error.message : 'Kata laluan ditukar'); }
+async function apChangePwd(fd){ const a = String(fd.get('a')), b = String(fd.get('b')); const chk = await sb.auth.signInWithPassword({email: apMail(me().user), password: a}); if (chk.error) return toast('Kata laluan semasa salah'); const r = await sb.auth.updateUser({password: b}); if (!r.error) apNotePw(b); toast(r.error ? r.error.message : 'Kata laluan ditukar'); }
 document.addEventListener('submit', ev => { const f = ev.target; if (f.id === 'apSetupF') { ev.preventDefault(); ev.v2done = true; apSetup(f); } if (f.id === 'loginF') { ev.preventDefault(); ev.v2done = true; apLogin(f); } }, true);
 document.addEventListener('click', ev => { const t = ev.target.closest('[data-act]'); if (!t) return; const a = t.dataset.act;
   if (a === 'kpiSync') { ev.v2done = true; toast('Sambungan KPI Hub belum diaktifkan — skor KPI akan disegerak bila dipautkan'); }
