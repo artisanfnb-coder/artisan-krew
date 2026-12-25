@@ -4,7 +4,7 @@ const apMail = u => `${String(u).toLowerCase()}@__SB_DOMAIN__`;
 let AP_VIEW = '', AP_WAIT = null, AP_OUTS = [], AP_EMPTY = false, AP_BOOTED = false, AP_READY = false, apSub = null, apQ = Promise.resolve(), apErrShown = 0;
 const AP_OBJ = {att:2, pay:2, sales:2, roster:2, status:1, payStatus:1, rosterSt:1, kpi:1, notes:1, roles:1, machSum:2};
 const AP_ARR = ['employees','users','outlets','leaves','transfers','acting'];
-const AP_WHOLE = ['holidays','shifts','rates','items','cfg','company'];
+const AP_WHOLE = ['holidays','shifts','rates','items','cfg','company','dupOk','logoutAt'];
 const AP_KEYS = [...Object.keys(AP_OBJ), ...AP_ARR, ...AP_WHOLE, 'log'];
 const AP_UI = ['theme','period','outletSel','brush','rbrush','rosterMonth','gview','setTab','docTab','repTab','slipSel','myRP','myRM'];
 let apSnap = {}, apLogSeen = new WeakSet(), apImgSeen = {};
@@ -49,7 +49,7 @@ async function apLoad(withImgs){
   AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes','sales'].includes(k) ? {} : b[k]); });
   S.company ||= {name:'', docs:{}};
   const rq = await sb.rpc('ap_list_requests'); S.regs = rq.error ? [] : (rq.data || []);
-  apTake();
+  apTake(); if (apCheckKick()) return;
   if (withImgs) apLoadImgKeys();
   if (migrateStations()) apSync();
 }
@@ -72,7 +72,7 @@ window.apFetchImg = k => apImgWait[k] ||= (async () => {
 const apShrinkData = src => new Promise(res => { const im = new Image(); im.onload = () => { const k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', .9)); }; im.onerror = () => res(null); im.src = src; });
 const apBusy = () => !!document.querySelector('dialog[open]') || ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) || !!document.getElementById('printv');
 let apDefer = false;
-function apRerender(){ if (!S.me) return; if (!me()) { if ((S.users || []).length) return apLogout(true); return; } if (apBusy()) { apDefer = true; return; } const y = scrollY; render(); scrollTo(0, y); }
+function apRerender(){ if (!S.me) return; if (apCheckKick()) return; if (!me()) { if ((S.users || []).length) return apLogout(true); return; } if (apBusy()) { apDefer = true; return; } const y = scrollY; render(); scrollTo(0, y); }
 setInterval(() => { if (apDefer && !apBusy()) { apDefer = false; apRerender(); } }, 1200);
 function apSubscribe(){
   let t = null, imgs = false;
@@ -81,12 +81,19 @@ function apSubscribe(){
 }
 setInterval(async () => { if (AP_READY && document.visibilityState === 'visible' && !apBusy()) { try { await apLoad(false); apRerender(); } catch {} } }, 60000);
 /* Sesi kekal sehingga pengguna log keluar sendiri — ralat rangkaian / token tamat tidak menyebabkan log keluar */
-const apNetErr = e => !e ? false : /fetch|network|timeout|jwt|token|expired|401|failed|load/i.test(String(e.message || e.code || e)) || e.status === 401 || e.status === 0;
+const apAuthGone = e => !!e && /refresh.?token|invalid.?grant|session.?(not.?found|missing|expired)|user.?not.?found/i.test(String(e.message || e.code || e));
+let AP_SIGNIN = '';
+async function apForceOut(msg){ try { if (apSub) await sb.removeChannel(apSub); } catch {} apSub = null; AP_READY = false; try { await sb.auth.signOut({scope: 'local'}); } catch {} S.me = null; AP_VIEW = ''; render(); if (msg) toast(msg); }
+const apTs = x => Date.parse(String(x || '').replace(/(\.\d{3})\d+/, '$1'));
+function apCheckKick(){ const t = S.logoutAt; if (!t || !S.me || !AP_SIGNIN) return false; const a = apTs(AP_SIGNIN), b = apTs(t); if (a && b && a < b) { apForceOut('Sesi ditamatkan oleh pemilik — sila log masuk semula'); return true; } return false; }
+window.apKickAll = async () => { const r = await sb.rpc('ap_kick_all'); if (r.error) return toast(r.error.message); S.logoutAt = r.data || new Date().toISOString(); apForceOut('Semua pengguna dilog keluar — log masuk semula'); };
+const apNetErr = e => apAuthGone(e) ? false : !e ? false : /fetch|network|timeout|jwt|token|expired|401|failed|load/i.test(String(e.message || e.code || e)) || e.status === 401 || e.status === 0;
 async function apMember(user){
   for (let i = 0; i < 4; i++) {
     const r = await sb.from('ap_members').select('uid,username').eq('user_id', user.id).maybeSingle();
     if (!r.error) return {m: r.data};
-    if (apNetErr(r.error)) { try { await sb.auth.refreshSession(); } catch {} await new Promise(ok => setTimeout(ok, 800 * (i + 1))); continue; }
+    if (apAuthGone(r.error)) return {gone: true};
+    if (apNetErr(r.error)) { const rf = await sb.auth.refreshSession().catch(er => ({error: er})); if (apAuthGone(rf?.error)) return {gone: true}; await new Promise(ok => setTimeout(ok, 800 * (i + 1))); continue; }
     return {err: r.error};
   }
   return {offline: true};
@@ -96,7 +103,8 @@ function apOffline(user){
   document.getElementById('apRetry').onclick = () => apAfterAuth(user);
 }
 async function apAfterAuth(user){
-  const q = await apMember(user); if (q.offline) return apOffline(user);
+  AP_SIGNIN = user?.last_sign_in_at || '';
+  const q = await apMember(user); if (q.gone) return apForceOut('Sesi tamat — sila log masuk semula'); if (q.offline) return apOffline(user);
   let m = q.m;
   if (!m && !q.err) { const uname = (user.email || '').split('@')[0], c = await sb.rpc('ap_claim_member', {p_username: uname});
     if (c.error && apNetErr(c.error)) return apOffline(user);
@@ -106,8 +114,8 @@ async function apAfterAuth(user){
     m = {uid: c.data}; }
   if (!m) return apOffline(user);
   AP_WAIT = null; AP_VIEW = '';
-  for (let i = 0; ; i++) { try { await apLoad(false); break; } catch (err) { if (i < 2) { try { await sb.auth.refreshSession(); } catch {} await new Promise(ok => setTimeout(ok, 1000)); continue; } return apOffline(user); } }
-  S.me = m.uid; AP_READY = true; migrateStations(); apSync();
+  for (let i = 0; ; i++) { try { await apLoad(false); break; } catch (err) { if (apAuthGone(err)) return apForceOut('Sesi tamat — sila log masuk semula'); if (i < 2) { try { await sb.auth.refreshSession(); } catch {} await new Promise(ok => setTimeout(ok, 1000)); continue; } return apOffline(user); } }
+  S.me = m.uid; if (apCheckKick()) return; AP_READY = true; migrateStations(); apSync();
   if (!me()) { await apLogout(); return toast('Akaun anda tiada dalam senarai pengguna'); }
   apSubscribe(); history.replaceState(null, '', location.pathname); lastRoute = null; render(); scrollTo(0,0); toast(`Hai ${me().name} · ${role().name}`);
   setTimeout(apLoadImgKeys, 400);

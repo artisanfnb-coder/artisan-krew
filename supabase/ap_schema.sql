@@ -466,3 +466,18 @@ begin
 end $$;
 revoke all on function public.ap_cred_get(text), public.ap_cred_set(text, text), public.ap_cred_note(text) from public, anon;
 grant execute on function public.ap_cred_get(text), public.ap_cred_set(text, text), public.ap_cred_note(text) to authenticated;
+
+-- Log keluar semua pengguna (pemilik sahaja)
+create or replace function public.ap_kick_all() returns text
+language plpgsql security definer set search_path = public as $$
+declare c record; t text := to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+begin
+  select * into c from public.ap_ctx();
+  if coalesce(c.lvl, 0) < 5 then raise exception 'Pemilik sahaja'; end if;
+  insert into public.ap_state(key, value) values ('logoutAt', to_jsonb(t)) on conflict (key) do update set value = excluded.value;
+  delete from auth.refresh_tokens;
+  delete from auth.sessions;
+  return t;
+end $$;
+revoke all on function public.ap_kick_all() from public, anon;
+grant execute on function public.ap_kick_all() to authenticated;
