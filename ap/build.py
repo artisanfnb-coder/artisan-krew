@@ -76,9 +76,9 @@ sub(r"const save = \(\) => \{ try \{ localStorage\.setItem\(KEY, JSON\.stringify
 sub("S.me = null; IMP = null; save(); history.replaceState(null, '', location.pathname); loginEnter = true; render();",
     "IMP = null; history.replaceState(null, '', location.pathname); apLogout();")
 sub("() => { toast('Prototaip: kata laluan tidak disimpan'); }", "fd => { apChangePwd(fd); }")
-sub("""${isNew?'':`<label class="row note"><input type="checkbox" name="del" style="width:20px;min-height:0"> Padam pengguna ini</label>`}`,""",
+sub("""${isNew || u.role === 'owner' ? '' : `<label class="row note"><input type="checkbox" name="del" style="width:20px;min-height:0"> Padam pengguna ini</label>`}`,""",
     """<p class="note" style="margin:0">Log masuk kali pertama: pengguna taip nama pengguna ini dan cipta kata laluan sendiri (min. 6 aksara).</p>
-    ${isNew?'':`<label class="row note"><input type="checkbox" name="reset" style="width:20px;min-height:0"> Set semula log masuk (lupa kata laluan)</label><label class="row note"><input type="checkbox" name="del" style="width:20px;min-height:0"> Padam pengguna ini</label>`}`,""")
+    ${isNew || u.role === 'owner' ? '' : `<label class="row note"><input type="checkbox" name="reset" style="width:20px;min-height:0"> Set semula log masuk (lupa kata laluan)</label><label class="row note"><input type="checkbox" name="del" style="width:20px;min-height:0"> Padam pengguna ini</label>`}`,""")
 sub("fd => { if (fd.get('del')) {", "fd => { if (!isNew && (fd.get('reset') || fd.get('del')) && u.id !== S.me) apResetLogin(u.user); if (fd.get('del')) {")
 sub("/* ============ Mula ============ */", live + "\n/* ============ Mula ============ */")
 sub("window.claude?.hot?.ready ? window.claude.hot.ready(d => start(d)) : start(window.claude?.hot?.data);", "start(apBlank()); apBoot();")
