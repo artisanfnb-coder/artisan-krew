@@ -262,3 +262,21 @@ document.addEventListener('click', async ev => {
   location.replace(location.pathname + '?r=' + Date.now() + location.hash);
 }, true);
 
+/* ---------- Kemas kini automatik: semak versi baharu ---------- */
+const AP_BUILD = '__AP_BUILD__';
+let apVerBusy = false, apVerAt = 0;
+async function apCheckVersion(force){
+  if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), {cache: 'no-store'}); if (!r.ok) return;
+    const v = await r.json(); if (!v.build || v.build === AP_BUILD) return;
+    toast('Versi baharu — memuat semula…');
+    try { apSync(); await Promise.race([apQ, new Promise(ok => setTimeout(ok, 3000))]); } catch {}
+    try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch {}
+    location.replace(location.pathname + '?v=' + v.build + location.hash);
+  } catch {} finally { apVerBusy = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apCheckVersion(); });
+window.addEventListener('focus', () => apCheckVersion());
+setInterval(() => apCheckVersion(true), 5 * 60e3);
+setTimeout(() => apCheckVersion(true), 3000);

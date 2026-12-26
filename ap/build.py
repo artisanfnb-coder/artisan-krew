@@ -92,5 +92,10 @@ out = out.replace(">Data prototaip</h2><p class=\"note\">Data prototaip disimpan
 out = out.replace('<button class="btn" data-act="reset">Set semula data contoh</button>', "")
 if re.search(r"[Pp]rototaip", re.sub(r"<script>.*?</script>", "", out, flags=re.S)):
     print("AMARAN: masih ada perkataan prototaip dalam HTML")
-(ROOT / "index.html").write_text(strip_data_icons(out), encoding="utf-8")
+import hashlib, time as _t
+_body = strip_data_icons(out)
+BUILD = hashlib.sha1(_body.encode("utf-8")).hexdigest()[:12]
+_body = _body.replace("__AP_BUILD__", BUILD)
+(ROOT / "index.html").write_text(_body, encoding="utf-8")
+(ROOT / "version.json").write_text('{"build":"%s","at":%d}\n' % (BUILD, int(_t.time())), encoding="utf-8")
 print("index.html dibina")
