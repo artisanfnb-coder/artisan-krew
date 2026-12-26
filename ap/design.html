@@ -1011,7 +1011,9 @@ function analyse(rows, file){
       ts.sort((a,b) => a-b); const eo = e ? outlet(outletOn(e, d)) : null, st0 = eo?.shift ? parseTime(eo.shift) : shift;
       const outOnly = ts.length === 1 && ts[0] >= st0 + 360, a = outOnly ? null : ts[0], b = outOnly ? ts[0] : ts.length > 1 ? ts.at(-1) : null;
       if (a == null) { dd.push({d, in:'—', out:`${pad(Math.floor(b/60)%24)}:${pad(b%60)}`, late:0, lateRaw:0, work:0, ot:0, short:0, miss:'in'}); return; }
-      const lateRaw = Math.max(0, a - st0), late = Math.max(0, a - st0 - C.grace), span = b != null ? Math.max(0, b - a - C.breakMins) : 0;
+      const isSV = e && posRole(e) === 'sv', clock = b != null ? Math.max(0, b - a) : 0;
+      // SV: kerja 8 jam — lewat = kekurangan jam antara clock in & out (bukan ikut masa mula syif)
+      const lateRaw = isSV ? (b != null ? Math.max(0, hrsOf(e) * 60 - clock) : 0) : Math.max(0, a - st0), late = isSV ? Math.max(0, lateRaw - C.grace) : Math.max(0, a - st0 - C.grace), span = b != null ? Math.max(0, b - a - (isSV ? 0 : C.breakMins)) : 0;
       const H = e ? hrsOf(e) * 60 : C.hoursPerDay * 60, work = Math.min(span, H), ot = Math.min(Math.max(0, span - H), (C.maxOT ?? 3) * 60);
       dd.push({d, in:`${pad(Math.floor(a/60))}:${pad(a%60)}`, out: b != null ? `${pad(Math.floor(b/60)%24)}:${pad(b%60)}` : '—', late, lateRaw, work, ot, short: b != null ? Math.max(0, H - span) : 0, miss: b == null ? 'out' : ''});
     });
@@ -1315,7 +1317,7 @@ function vSettings(){
 
 function vVersion(){
   return `<div class="ph"><div><h1>Versi</h1><p>Prototaip diuji di sini dahulu. Bila diluluskan, versi yang sama diterbitkan ke app live.</p></div></div>
-  <div class="card vers"><h2 style="font-size:22px">26 Dis 2026</h2><ul><li>Pekerja asing (pasport, bukan Malaysia): medan KWSP, PERKESO/SIP & LINDUNG tidak dipaparkan dan tidak dikira dalam markah Maklumat; gaji tiada potongan berkanun.</li><li>Import mesin: satu fail sahaja (Timecard Report). Selepas muat naik, senarai pekerja terus dipaparkan untuk dipadankan; tekan nama → kalendar punch masuk & keluar setiap hari dengan cawangan. Lebih 1 hari cuti seminggu ditanda kuning.</li></ul></div>
+  <div class="card vers"><h2 style="font-size:22px">26 Dis 2026</h2><ul><li>Supervisor (SV): kerja 8 jam — jika clock in hingga clock out cukup 8 jam sehari, tiada lewat; kurang 8 jam baru dikira lewat (kekurangannya).</li><li>Import mesin: Person ID tanpa akaun app (cth. sudah resign) boleh terus <b>disimpan sebagai pekerja baharu</b> — kehadiran & gaji bulan itu dikira; status Notis dan ingatan untuk resign selepas gaji dibayar.</li><li>Pekerja asing (pasport, bukan Malaysia): medan KWSP, PERKESO/SIP & LINDUNG tidak dipaparkan dan tidak dikira dalam markah Maklumat; gaji tiada potongan berkanun.</li><li>Import mesin: satu fail sahaja (Timecard Report). Selepas muat naik, senarai pekerja terus dipaparkan untuk dipadankan; tekan nama → kalendar punch masuk & keluar setiap hari dengan cawangan. Lebih 1 hari cuti seminggu ditanda kuning.</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">25 Dis 2026</h2><ul><li>Pemilik: <b>Log keluar semua pengguna</b> di Tetapan → Pengguna.</li><li>Kategori pekerja ikut warganegara: selain Malaysia = pekerja asing (dibetulkan automatik, termasuk senarai Lokal/Asing & gaji).</li><li>Import: Person ID yang dipadankan terus disimpan; senarai padanan & fail yang dimuat naik juga disimpan — buka semula app, sambung dari tempat yang sama (sehingga Simpan / Batal).</li><li>"System name" dibuang dari laporan, export & senarai pekerja — <b>Person ID</b> diletak di sebelah nama penuh.</li><li>Amaran pekerja berganda (nama / IC / Person ID sama) di Pekerja, Import & notifikasi — pemilik boleh Gabung data, Padam satu, atau tanda Bukan sama.</li><li>Import: pekerja yang pindah cawangan dalam tempoh disusun ikut cawangan setiap hari (dari kehadiran sistem).</li><li>Import mesin: satu senarai <b>Padanan Person ID · login</b> untuk kedua-dua fail — padanan & pilihan dibuat sekali sahaja ikut cawangan, dengan nama pengguna log masuk app.</li><li>Pemilik sahaja: bahagian <b>Log masuk (sulit)</b> di maklumat pekerja — nama pengguna & kata laluan (tunjuk/salin), dan tetapkan kata laluan baharu.</li><li>Import mesin: pekerja yang dipadankan (automatik atau dipilih) terus diisi Person ID dalam maklumat pekerja — tak perlu tunggu Simpan. Senarai disusun ikut cawangan (Person ID menaik). Nama yang tidak dipadankan dikumpul ikut cawangan yang dijangka dari Person ID; senarai pilih pekerja dikumpul ikut cawangan, cawangan dijangka di atas.</li><li>Pemilik sahaja: lajur <b>Log masuk</b> di senarai pekerja — nama pengguna, peranan & butang set semula kata laluan.</li><li>Satu butang kecil <b>Export</b> menggantikan Cetak A4 / WhatsApp / Export / PDF. Tekan → pilih fail (PDF A4 atau Excel) → WhatsApp atau Simpan.</li><li>Import fail mesin kehadiran hanya untuk peringkat pejabat (Area manager, Akauntan, Pemilik). SV & ASV tidak lagi nampak halaman muat naik.</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">v2.8 — 25 Dis 2026</h2><ul><li>Selepas import, Jadual & kehadiran terus ke paparan <b>Ikut pekerja</b>: ketik nama = laporan & kalendar kehadiran staf itu (hari ada punch, lewat, jam kerja, OT, punch tak lengkap) + WhatsApp / Export laporan staf.</li><li>Setiap tarikh dalam kalendar papar <b>clock in & clock out</b>. Ketik tarikh = ubah status atau masa clock in / out (lewat, jam kerja & OT dikira semula; masa yang diubah ditanda emas dengan siapa & bila).</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">v2.7 — 25 Dis 2026</h2><ul><li>Import mesin: satu halaman untuk SEMUA pekerja (tiada pilihan cawangan) dengan dua petak muat naik — <b>Attendance Report</b> & <b>Timecard Management</b>. Rekod ikut Person ID; pekerja pindah cawangan kekal satu rekod, setiap hari disimpan ke cawangan pada tarikh itu.</li><li>Butang "Salin ke Excel" / "Muat turun Excel" diganti <b>WhatsApp</b> (hijau) & <b>⬇ Export</b> — Jadual & kehadiran, Laporan kehadiran, Gaji, Caruman & senarai bayaran.</li><li>Export kehadiran = semua pekerja semua cawangan (helaian Semua pekerja + setiap cawangan + Cuti).</li></ul></div>
@@ -2068,6 +2070,7 @@ function alertsFor(){
   { const nb = S.employees.filter(e => e.active && canOutlet(curOutlet(e)) && !(e.basic > 0)).length; if (nb && (can('payroll') || LVL() >= 4)) add('amber', `${nb} pekerja belum ada gaji pokok`, 'Isi di Pekerja → Dokumen → Gaji (sulit)', 'dokumen'); }
   if (ok('dokumen')) { const A = docAlerts(); if (A.n) add('red', `${A.n} dokumen / maklumat perlu tindakan`, 'Tiada, tamat atau tamat dalam 30 hari', 'dokumen'); }
   const nr = (S.rates || []).filter(x => x.from > TODAY && daysTo(x.from) <= 60); nr.forEach(x => add('amber', `Kadar baharu berkuat kuasa ${fmtDate(x.from)}`, Object.keys(x.v).map(k => (RATES0.find(r => r[0] === k) || [k, k])[1]).join(', '), 'tetapan'));
+  if (L >= 3) { const lv = S.employees.filter(e => e.active !== false && e.leaveAfterPay && (S.payStatus?.[e.leaveAfterPay]?.[payOutlet(e.leaveAfterPay, e)]?.st === 'bayar')); if (lv.length) add('warn', `${lv.length} pekerja perlu diresign — gaji ${periodLabel(lv[0].leaveAfterPay)} sudah dibayar`, lv.map(e => e.sys).join(', '), 'pekerja'); }
   if (L >= 3) { const nd = empDups().length; if (nd) add('red', `${nd} kemungkinan pekerja berganda`, 'Nama / IC / Person ID sama — gabung atau padam salah satu', 'pekerja'); }
   upcomingHol(7).forEach(h => add('info', `Cuti umum: ${h.name}`, dShort(h.d), 'kehadiran'));
   return out;
@@ -2665,7 +2668,7 @@ function impPreview(){
   const grp = rows => { const g = {}, gs = guess(rows); rows.forEach((r, ri) => { const k = r.e ? r.oid || '?' : '?' + (gs[(r.key || '')[0]] || ''); (g[k] ||= []).push([r, ri]); });
     Object.values(g).forEach(l => l.sort(([a], [b]) => String(a.key).localeCompare(String(b.key), undefined, {numeric: true}) || a.name.localeCompare(b.name)));
     return Object.entries(g).sort(([a], [b]) => (a[0] === '?') - (b[0] === '?') || (a === '?') - (b === '?') || oname(a.replace('?', '')).localeCompare(oname(b.replace('?', '')))); };
-  const link = (r, ri, kind) => `<select data-implink="${ri}" data-kind="${kind}" style="min-height:36px;font-size:14px;max-width:220px"><option value="">— pilih pekerja —</option>${(() => { const by = {}; S.employees.filter(e => e.active).forEach(e => (by[curOutlet(e) || ''] ||= []).push(e)); const first = r.gOid || '';
+  const link = (r, ri, kind) => `<select data-implink="${ri}" data-kind="${kind}" style="min-height:36px;font-size:14px;max-width:220px"><option value="">— pilih pekerja —</option>${kind === 'all' && LVL() >= 3 ? '<option value="__new">➕ Simpan sebagai pekerja baharu (tiada app / sudah resign)</option>' : ''}${(() => { const by = {}; S.employees.filter(e => e.active).forEach(e => (by[curOutlet(e) || ''] ||= []).push(e)); const first = r.gOid || '';
     return Object.entries(by).sort(([a], [b]) => (b === first) - (a === first) || (a === '') - (b === '') || oname(a).localeCompare(oname(b))).map(([o, l]) => `<optgroup label="${esc(oname(o) || 'Tiada cawangan')}${o && o === first ? ' (dijangka)' : ''}">${l.sort((a, b) => a.sys.localeCompare(b.sys)).map(e => `<option value="${e.id}" ${r.e?.id === e.id ? 'selected' : ''}>${esc(e.sys)}</option>`).join('')}</optgroup>`).join(''); })()}</select>`;
   const head = (oid, list) => `<tr class="grp"><td colspan="9"><b>${oid[0] === '?' ? `⚠ Tidak dipadankan${oid.length > 1 ? ' · ' + esc(oname(oid.slice(1))) : ''} — pilih pekerja (sistem akan ingat)` : esc(outlet(oid)?.name || oid)}</b> <span class="note">${list.length} pekerja${oid.length > 1 && oid[0] === '?' ? ' · cawangan dijangka ikut Person ID' : ''}${oid[0] !== '?' && !mine.has(oid) ? ' · bukan cawangan anda — tidak disimpan' : ''}</span></td></tr>`;
   // Satu senarai padanan untuk kedua-dua fail (ikut Person ID)
@@ -2699,6 +2702,7 @@ function impPreview(){
 }
 document.addEventListener('change', ev => {
   const t = ev.target.closest('[data-implink][data-kind]'); if (!t) return; ev.v2done = true;
+  if (t.dataset.kind === 'all' && t.value === '__new') { const m = IMPM[+t.dataset.implink]; t.value = ''; if (m) impNewEmp(m); return; }
   if (t.dataset.kind === 'all') { const m = IMPM[+t.dataset.implink]; if (!m) return; const e = t.value ? emp(t.value) : null;
     m.rows.forEach(r => { const L = IMP?.rows.includes(r) ? IMP : IMPS; r.e = e; r.pick = !!e; r.oid = e ? (outletOn(e, days(L.P).at(-1)) || curOutlet(e)) : ''; if (e && IMP?.rows.includes(r) && !e.mname && r.name) e.mname = r.name; });
     if (e && m.key) { setPid(e, m.key); m.rows.forEach(r => r.pidSet = true); logAct(`Person ID ${m.key} → ${e.sys} (padan manual import)`); save(); toast(`Person ID ${m.key} disimpan untuk ${e.sys}`); }
@@ -2994,7 +2998,7 @@ function tcCalc(L, r){
   const by = Object.fromEntries(r.days.map(x => [x.d, x])), loc = {}, cnt = {};
   D.forEach(d => { const o = r.e ? (locOf(L.P, r.e, d) || r.oid) : ''; loc[d] = o; if (by[d] && o) cnt[o] = (cnt[o] || 0) + 1; });
   const home = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || r.oid || (r.e ? curOutlet(r.e) : '');
-  const st = d => { if (d > dmax) return 'na'; if (r.e?.start && d < r.e.start) return 'na'; const x = by[d]; if (!x) return 'off'; return x.miss ? 'miss' : 'ok'; };
+  const first = r.days.reduce((m, x) => !m || x.d < m ? x.d : m, ''), st = d => { const x = by[d]; if (x) return x.miss ? 'miss' : 'ok'; if (d > dmax) return 'na'; if (r.e?.start && d < r.e.start && (!first || d < first)) return 'na'; if (first && d < first && !r.e) return 'na'; return 'off'; };
   const S_ = Object.fromEntries(D.map(d => [d, st(d)]));
   const wk = {}; D.forEach(d => { const t = new Date(d + 'T00:00:00'), k = new Date(t - ((t.getDay() + 6) % 7) * 864e5).toISOString().slice(0, 10); (wk[k] ||= []).push(d); });
   const bad = new Set(), badW = []; Object.values(wk).forEach(ds => { const off = ds.filter(d => S_[d] === 'off'); if (off.length > 1) { off.forEach(d => bad.add(d)); badW.push(`${dShort(ds[0])}: ${off.length} hari cuti`); } });
@@ -3009,6 +3013,35 @@ function tcCal(L, m, c){
     <p class="note" style="margin:6px 0 0"><span class="tgl ok">✓</span> lengkap · <span class="tgl miss">!</span> punch tak lengkap · <span class="tgl off">–</span> cuti / tiada punch · <span class="tgl wk">kuning</span> lebih 1 hari cuti seminggu${m.e ? ` · cawangan utama: <b>${esc(oShort(c.home))}</b> (${esc(oAbbr(c.home))}) · garis putus = cawangan lain` : ''}</p></div>`;
 }
 document.addEventListener('click', ev => { const t = ev.target.closest('[data-act=impExp]'); if (!t) return; ev.v2done = true; ev.preventDefault(); ev.stopPropagation(); const k = t.dataset.k; IMPX.has(k) ? IMPX.delete(k) : IMPX.add(k); render(); }, true);
+
+
+/* ---------- Pekerja dari fail mesin tanpa akaun app (cth. sudah resign) ---------- */
+function impNewEmp(m){
+  if (LVL() < 3) return toast('Peringkat pejabat sahaja');
+  const g = m.gOid || (m.tc && m.tc.home) || '', nm = String(m.name || '').toUpperCase();
+  dialog(`<h2>Simpan pekerja baharu</h2><p class="note" style="margin:0">Untuk pekerja dalam fail mesin yang tiada akaun app — contohnya sudah resign. Rekod kehadiran & gaji bulan ini disimpan; resign selepas gaji dibayar.</p>
+    <label class="f">Nama penuh<input name="full" value="${esc(nm)}" required></label>
+    <label class="f">Person ID (NgTeco)<input name="pid" value="${esc(m.key || '')}" readonly></label>
+    <label class="f">Cawangan<select name="oid">${S.outlets.map(o => `<option value="${o.id}" ${o.id === g ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
+    <label class="f">Jawatan<input name="pos" value="SERVICE CREW"></label>
+    <label class="f">Kategori<select name="foreign"><option value="0">Lokal (ada IC)</option><option value="1">Pekerja asing (pasport)</option></select></label>
+    <label class="f">No. IC / Pasport (jika ada)<input name="ic" autocomplete="off"></label>
+    <label class="row note" style="gap:8px"><input type="checkbox" name="leaving" checked style="width:20px;min-height:0"> Sudah / akan berhenti — ingatkan untuk resign selepas gaji bulan ini dibayar</label>`,
+    fd => {
+      const full = String(fd.get('full') || '').trim().toUpperCase(); if (!full) { toast('Isi nama'); return false; }
+      const pid = String(m.key || '').trim(); if (pid && pidDupKey(pid, null)) { toast(`Person ID ${pid} sudah digunakan`); return false; }
+      const fr = fd.get('foreign') === '1', ic = String(fd.get('ic') || '').trim(), oid = fd.get('oid'), leaving = !!fd.get('leaving');
+      const w = full.split(/\s+(?:BIN|BINTI|BT|A\/L|A\/P)\s+/)[0].split(/\s+/);
+      const first = (m.tc && Object.keys(m.tc.by || {}).sort()[0]) || '';
+      const e = {id: 'e' + Math.random().toString(16).slice(2, 10), full, sys: w.slice(0, 3).join(' '), pos: String(fd.get('pos') || 'SERVICE CREW').trim().toUpperCase(), machineId: pid, mname: m.name || '', ic, nat: fr ? 'Indonesia' : 'Malaysia', foreign: fr,
+        hist: [{from: '', outlet: oid}], active: true, status: leaving ? 'Notis' : 'Aktif', start: first, empType: 'Tetap', payType: 'Bulanan', basic: 0, allow: 0, kpiAllow: 0, lindung: 'Tidak', socsoType: 'Bencana pekerjaan & ilat', no: '', docs: {}, imported: TODAY, noApp: true,
+        leaveAfterPay: leaving ? S.period : '', endNote: leaving ? 'Resign selepas gaji ' + periodLabel(S.period) + ' dibayar' : ''};
+      S.employees.push(e);
+      m.rows.forEach(r => { const L = IMP?.rows.includes(r) ? IMP : IMPS; r.e = e; r.pick = true; r.pidSet = true; r.oid = L ? (outletOn(e, days(L.P).at(-1)) || oid) : oid; });
+      logAct(`tambah pekerja dari fail mesin: ${full} (Person ID ${pid})${leaving ? ' — resign selepas gaji' : ''}`); save(); render();
+      toast(`${e.sys} disimpan${leaving ? ' — ingatan resign selepas gaji' : ''}`);
+    }, 'Simpan');
+}
 
 /* ============ Mula ============ */
 function start(data){
