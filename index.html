@@ -547,7 +547,16 @@ const STATIONS0 = [['K','Kerja (belum ditetapkan)','#e7e5e4'],['KB','Kebersihan'
   .map(([id, name, color]) => ({id, name, start:'10:00', end:'22:00', brk:60, norm:8, color}));
 function migCfg(){ let ch = false; if (S.roles?.area && me() && can('manage_users') && !(S.roles.area.p || []).includes('view_all')) { S.roles.area.p = ['view_all', ...(S.roles.area.p || [])]; ch = true; } if (S.roles?.asv && me() && can('manage_users') && !(S.roles.asv.p || []).includes('approve_leave')) { S.roles.asv.p = [...(S.roles.asv.p || []), 'approve_leave']; ch = true; } try { migNat(); } catch {} if (S.roles && me() && can('manage_users') && Object.values(S.roles).some(r => r && r.lvl < 3 && (r.p || []).includes('import'))) { Object.values(S.roles).forEach(r => { if (r && r.lvl < 3) r.p = (r.p || []).filter(x => x !== 'import'); }); ch = true; } if (me() && can('manage_users') && (S.roles?.manager || S.users.some(u => u.role === 'manager'))) { S.users.forEach(u => { if (u.role === 'manager') u.role = 'area'; }); if (S.roles) delete S.roles.manager; ch = true; } if (S.roles && !S.roles.trainer && me() && can('manage_users')) { S.roles.trainer = JSON.parse(JSON.stringify(ROLES0.trainer)); ch = true; } if (S.roles?.sv && (S.roles.sv.p || []).some(x => ['payroll','pay_submit'].includes(x)) && me() && can('manage_users')) { S.roles.sv.p = S.roles.sv.p.filter(x => !['payroll','pay_submit'].includes(x)); ch = true; } if (S.items && !S.items.some(x => x[0] === 'xh') && me() && can('formula')) { S.items.unshift(['xh','Kerja khas (luar waktu)',0,1,1]); ch = true; } if (S.cfg && !S.cfg.pay2 && me() && can('formula')) { S.cfg.pay2 = true; S.cfg.hoursPerDay = 7.5; S.cfg.maxOT = 3; if (!S.cfg.breakMins) S.cfg.breakMins = 60; (S.rates ||= []).push({from: '2026-11-26', v: {hoursDay: 7.5, otRateF: 7.6, kwspFee: 0, kwspFer: 0}, by: 'Formula gaji v2.5'}); ch = true; }
   if (!S.cfg || S.cfg.p26) return ch; if (S.cfg.startDay === 1 && S.cfg.endDay === 25) S.cfg.startDay = 26; S.cfg.p26 = true; return true; }
-function migrateStations(){ const a = migCfg(), b = migrateStations0(); return a || b; }
+/* Kira semula rekod punch sedia ada ikut peraturan rehat tetap (12 jam: 1j30m, SV 8 jam: 1j) — sekali sahaja, oleh pejabat */
+function migRecalc(){
+  if (!me() || LVL() < 3 || (S.cfg?.calcV || 0) >= 2) return false; let n = 0;
+  Object.entries(S.att || {}).forEach(([P, recs]) => Object.entries(recs || {}).forEach(([eid, r]) => { const e = emp(eid); if (!e || !r?.daily) return;
+    Object.entries(r.daily).forEach(([d, m]) => { if (!m || m.manual || m.pendOnly || !/^\d\d:\d\d$/.test(m.in || '') || !/^\d\d:\d\d$/.test(m.out || '')) return;
+      const o = punchCalc(e, d, parseTime(m.in), parseTime(m.out)); Object.assign(m, {late:o.late, brk:o.brk, work:o.work, ot:o.ot, short:o.short}); delete m.miss; n++; });
+    const ds = days(P), dl = Object.entries(r.daily).filter(([x]) => ds.includes(x)); r.late = dl.reduce((t, [, x]) => t + (x.late || 0), 0); r.ot = dl.reduce((t, [, x]) => t + (x.ot || 0), 0); }));
+  S.cfg = {...S.cfg, calcV: 2}; if (n) logAct(`kira semula ${n} rekod punch ikut rehat tetap`); return true;
+}
+function migrateStations(){ const a = migCfg(), b = migrateStations0(), c = migRecalc(); return a || b || c; }
 function migrateStations0(){
   if (S.shifts && !S.shifts.some(x => /^(Pagi|Tengah|Malam|Penuh)/.test(x.name))) {
     const ren = {NS:['Nasi / pembantu dapur','Pembantu dapur'], HD:['Hidangan (makan di kedai)','Penyediaan makanan — makan di kedai'], BK:['Pembungkusan','Penyediaan makanan — bungkus']}; let ch = false;
@@ -633,7 +642,7 @@ function days(P){
   return out;
 }
 function periodOf(d){ const [y,m] = d.split('-').map(Number); for (const k of [0,1]) { const x = new Date(y, m-1+k, 1), P = `${x.getFullYear()}-${pad(x.getMonth()+1)}`; if (days(P).includes(d)) return P; } return null; }
-const staffIn = (P, oid) => { const ds = days(P); return S.employees.filter(e => e.active && ds.some(d => d >= e.start && outletOn(e, d) === oid)); };
+const staffIn = (P, oid) => { const ds = days(P); return S.employees.filter(e => e.active && (e.full || e.sys) && ds.some(d => d >= e.start && outletOn(e, d) === oid)); };
 const payOutlet = (P, e) => outletOn(e, days(P).at(-1));
 const recOf = (P, eid) => { const r = ((S.att[P] ||= {})[eid] ||= {d:{}, late:0, ot:0, rem:'', daily:{}}); r.daily ||= {}; return r; };
 const offAt = (e, d) => { const H = e.offHist || [], sp = H.find(h => h.to && h.from <= d && d <= h.to); if (sp) return sp.w; let w = null; for (const h of H) if (!h.to && h.from <= d) w = h.w; return w; };
@@ -649,11 +658,19 @@ const isWorkDay = (P, e, d) => (attCode(P, e, d) || 'W') === 'W';
 const stOf = (P, oid) => ((S.status[P] ||= {})[oid] ||= {st:'draf'});
 const payStOf = (P, oid) => ((S.payStatus[P] ||= {})[oid] ||= {st:'draf'});
 const F_NOPAY = ['MC','EL','AL','CK'], ATT_CYC_F = ['W','O','UPL','TH','PH'];
-function summary(P, e, oid){
+/* Outlet sebenar sehari: ikut tempat punch (fail mesin), jika tiada ikut penempatan */
+const dayOid = (r, e, d) => { const x = r?.daily?.[d]; return (x && !x.pendOnly && (x.in || x.out) && x.oid) || outletOn(e, d); };
+/* Laporan: pekerja penempatan + pekerja yang pernah punch di outlet ini dalam tempoh */
+const repStaff = (P, oid) => { const ds = days(P), base = staffIn(P, oid), ids = new Set(base.map(e => e.id));
+  S.employees.forEach(e => { if (ids.has(e.id) || !(e.full || e.sys) || e.active === false && !Object.keys(recOf(P, e.id).daily || {}).length) return; const r = recOf(P, e.id); if (ds.some(d => d >= e.start && r.daily?.[d] && dayOid(r, e, d) === oid && r.daily[d].oid === oid)) { base.push(e); ids.add(e.id); } });
+  return base; };
+const otherOuts = (P, e, oid) => { const r = recOf(P, e.id), o = new Set(); days(P).forEach(d => { if (d < e.start) return; const x = dayOid(r, e, d); if (x && x !== oid && (r.daily?.[d] || outletOn(e, d) === x)) o.add(x); }); return [...o].map(x => outlet(x)?.name?.replace(/^Artisan /, '')).filter(Boolean); };
+function summary(P, e, oid, byPunch){
   const r = recOf(P, e.id), ds = days(P), c = {W:0,O:0,MC:0,UPL:0,EL:0,AL:0,PH:0,CK:0,TH:0}, off = [], lv = {UPL:[],MC:[],EL:[],AL:[],PH:[],CK:[],TH:[]};
   let eligible = 0;
-  ds.forEach(d => { if (d < e.start || (d > TODAY && !r.d[d] && !rosterAtt(e, d)) || (oid && outletOn(e, d) !== oid)) return; eligible++; let k = r.d[d] || rosterAtt(e, d) || 'W'; if (e.foreign && F_NOPAY.includes(k)) k = 'UPL'; c[k]++; if (k === 'O') off.push(+d.slice(8)); else if (k !== 'W') lv[k].push(d); });
-  return {c, off, lv, eligible, late:r.late, ot:r.ot, rem:r.rem, joined: e.start > ds[0] && e.start <= ds.at(-1)};
+  ds.forEach(d => { if (d < e.start || (d > TODAY && !r.d[d] && !rosterAtt(e, d)) || (oid && (byPunch ? dayOid(r, e, d) : outletOn(e, d)) !== oid)) return; eligible++; let k = r.d[d] || rosterAtt(e, d) || 'W'; if (e.foreign && F_NOPAY.includes(k)) k = 'UPL'; c[k]++; if (k === 'O') off.push(+d.slice(8)); else if (k !== 'W') lv[k].push(d); });
+  const pl = byPunch && oid ? ds.filter(d => d >= e.start && r.daily?.[d] && dayOid(r, e, d) === oid).map(d => r.daily[d]) : null;
+  return {c, off, lv, eligible, late: pl ? pl.reduce((t, x) => t + (x.late || 0), 0) : r.late, ot: pl ? pl.reduce((t, x) => t + (x.ot || 0), 0) : r.ot, rem:r.rem, joined: e.start > ds[0] && e.start <= ds.at(-1)};
 }
 const hm = m => `${Math.floor(m/60)}HR ${m%60}M`;
 const hmShort = m => m ? `${Math.floor(m/60)}j ${m%60}m` : '';
@@ -700,7 +717,7 @@ const monthDays = M => { const [y,m] = M.split('-').map(Number), n = new Date(y,
 const rosterOf = (M, eid) => ((S.roster[M] ||= {})[eid] ||= {});
 const rosterSt = (M, oid) => ((S.rosterSt[M] ||= {})[oid] ||= {st:'draf'});
 const shift = id => S.shifts.find(x => x.id === id);
-const staffInMonth = (M, oid) => S.employees.filter(e => e.active && monthDays(M).some(d => d >= e.start && outletOn(e, d) === oid));
+const staffInMonth = (M, oid) => S.employees.filter(e => e.active && (e.full || e.sys) && monthDays(M).some(d => d >= e.start && outletOn(e, d) === oid));
 const monthLabel = M => periodLabel(M);
 function rosterMonths(){ const n = new Date(), out = []; for (let i = -2; i <= 2; i++) { const d = new Date(n.getFullYear(), n.getMonth()+i, 1); out.push(`${d.getFullYear()}-${pad(d.getMonth()+1)}`); } Object.keys(S.roster).forEach(k => out.includes(k) || out.push(k)); return out.sort(); }
 function printView(html, orient = 'land'){
@@ -750,7 +767,12 @@ const R = {
 };
 const ok = k => R[k] && R[k][2]();
 function route(){ const h = location.hash.slice(1); if (ok(h)) return h; return app()==='staff' ? 'utama' : app()==='sv' ? 'hari-ini' : 'ringkasan'; }
-const pendingFor = () => (S.regs || []).length + leavesToApprove().length + transfersToApprove().length + paysToAct().length;
+function punchReqs(){   // pindaan punch oleh SV menunggu Area manager / Pemilik
+  if (LVL() < 3) return []; const out = [];
+  Object.entries(S.att || {}).forEach(([P, recs]) => Object.entries(recs || {}).forEach(([eid, r]) => Object.entries(r?.daily || {}).forEach(([d, m]) => { const e = emp(eid); if (m?.pend && e && canOutlet(m.oid || outletOn(e, d)) && m.pend.uid !== S.me) out.push({P, e, d, m}); })));
+  return out.sort((a, b) => a.d.localeCompare(b.d));
+}
+const pendingFor = () => (S.regs || []).length + leavesToApprove().length + transfersToApprove().length + paysToAct().length + punchReqs().length;
 
 let lastRoute = null, loginEnter = false;
 const TI = {dokumen:'M14 3H6v18h12V7zM14 3v4h4M9 13l2 2 4-4', lain:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', 'hari-ini':ICON.home, ringkasan:ICON.home, utama:ICON.home, kehadiran:ICON.rec, rekod:ICON.rec, import:'M12 3v12M7 10l5 5 5-5M5 21h14', roster:ICON.roster, kelulusan:'M9 12l2 2 4-4M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', gaji:ICON.slip, slip:ICON.slip, pekerja:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', laporan:'M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6', cuti:ICON.leave, profil:ICON.user, tetapan:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z'};
@@ -879,7 +901,7 @@ function calView(P, oid, staff, locked){
 }
 const DAYF = ['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
 function workDaysOf(P, e, oid){ return days(P).filter(d => atOut(P, e, d, oid) && (attCode(P, e, d) || 'W') === 'W').length; }
-const canWork = e => LVL() >= 3 || (can('key_in') && empLvl(e) <= LVL() && myOutlets().some(o => o.id === outletOn(e, TODAY)));
+const canWork = e => LVL() >= 3 || (can('key_in') && !!e && e.id !== me()?.emp && !['sv','asv'].includes(posRole(e)) && empLvl(e) <= LVL() && myOutlets().some(o => o.id === outletOn(e, TODAY)));   // SV/ASV tidak boleh ubah rekod sendiri atau SV/ASV lain — hanya Area manager & Pemilik
 function dayPanel(P, oid, staff, locked, d){
   const here = staffAt(P, oid).filter(e => atOut(P, e, d, oid)), note = ((S.notes ||= {})[oid] || {})[d] || '', trs = S.employees.filter(e => e.active && isTrainer(e) && d >= e.start);
   const kOf = e => attCode(P, e, d) || 'W', work = here.filter(e => kOf(e) === 'W'), off = here.filter(e => kOf(e) !== 'W');
@@ -1029,9 +1051,9 @@ function analyse(rows, file){
       if (a == null) { dd.push({d, in:'—', out:`${pad(Math.floor(b/60)%24)}:${pad(b%60)}`, late:0, lateRaw:0, work:0, ot:0, short:0, miss:'in'}); return; }
       const isSV = e && posRole(e) === 'sv', clock = b != null ? Math.max(0, b - a) : 0;
       // SV: kerja 8 jam — lewat = kekurangan jam antara clock in & out (bukan ikut masa mula syif)
-      const lateRaw = isSV ? (b != null ? Math.max(0, hrsOf(e) * 60 - clock) : 0) : Math.max(0, a - st0), late = isSV ? Math.max(0, lateRaw - C.grace) : Math.max(0, a - st0 - C.grace), span = b != null ? Math.max(0, b - a - (isSV ? 0 : C.breakMins)) : 0;
-      const H = e ? hrsOf(e) * 60 : C.hoursPerDay * 60, work = Math.min(span, H), ot = Math.min(Math.max(0, span - H), (C.maxOT ?? 3) * 60);
-      dd.push({d, in:`${pad(Math.floor(a/60))}:${pad(a%60)}`, out: b != null ? `${pad(Math.floor(b/60)%24)}:${pad(b%60)}` : '—', late, lateRaw, work, ot, short: b != null ? Math.max(0, H - span) : 0, miss: b == null ? 'out' : ''});
+      const lateRaw = isSV ? (b != null ? Math.max(0, hrsOf(e) * 60 - clock) : 0) : Math.max(0, a - st0), late = isSV ? Math.max(0, lateRaw - C.grace) : Math.max(0, a - st0 - C.grace);
+      const w = b != null ? workOf(e, clock) : {brk:0, work:0, ot:0, short:0};
+      dd.push({d, in:`${pad(Math.floor(a/60))}:${pad(a%60)}`, out: b != null ? `${pad(Math.floor(b/60)%24)}:${pad(b%60)}` : '—', late, lateRaw, brk:w.brk, work:w.work, ot:w.ot, short:w.short, miss: b == null ? 'out' : ''});
     });
     return {key, name:p.name, e, oid: e ? (outletOn(e, ds.at(-1)) || curOutlet(e)) : '', days:dd, late:dd.reduce((t,x)=>t+x.late,0), lateRaw:dd.reduce((t,x)=>t+(x.lateRaw||0),0), work:dd.reduce((t,x)=>t+x.work,0), ot:dd.reduce((t,x)=>t+x.ot,0)};
   }).filter(r => r.days.length).sort((a,b) => (a.e?0:1) - (b.e?0:1) || String(outlet(a.oid)?.name || '').localeCompare(String(outlet(b.oid)?.name || '')) || a.key.localeCompare(b.key));
@@ -1076,9 +1098,9 @@ function transferRow(t, act){
 /* ============ Laporan ============ */
 function vRepAtt(){
   const list = myOutlets(), tabs = outletTabs(list), P = S.period, oid = S.outletSel, o = outlet(oid), ds = days(P), st = stOf(P, oid).st, bank = can('view_bank');
-  const m = +P.slice(5), rows = staffIn(P, oid).map(e => ({e, s: summary(P, e, oid)}));
+  const m = +P.slice(5), rows = repStaff(P, oid).map(e => ({e, s: summary(P, e, oid, true)}));
   const blank = Math.max(0, 15 - rows.length);
-  const tr = rows.map(({e,s}, i) => `<tr><td class="c">${i+1}</td><td class="c">${esc(e.machineId || '')}</td><td>${esc(e.full)}</td><td class="c">${esc(e.pos)}</td><td class="c b">${s.c.W}</td><td class="c b">${s.c.O||''}</td>${['MC','UPL','EL','AL','PH'].map(k => e.foreign && F_NOPAY.includes(k) ? '<td class="c na">—</td>' : `<td class="c ${k==='UPL'?'red':'b'}">${s.c[k]||''}</td>`).join('')}<td>${s.off.map(d=>d+'HB').join(', ')}</td><td class="c red">${s.late?hm(s.late):'-'}</td><td class="c b">${s.ot?hm(s.ot):'-'}</td><td>${[s.joined?`MULA KERJA ${e.start.split('-').reverse().join('/')}`:'', s.rem].filter(Boolean).map(esc).join(' · ')}</td>${bank?`<td>${esc(e.bank)}</td><td>${esc(e.acc)}</td>`:''}</tr>`).join('') + `<tr>${'<td>&nbsp;</td>'.repeat(bank?18:16)}</tr>`.repeat(blank);
+  const tr = rows.map(({e,s}, i) => `<tr><td class="c">${i+1}</td><td class="c">${esc(e.machineId || '')}</td><td>${esc(e.full)}</td><td class="c">${esc(e.pos)}</td><td class="c b">${s.c.W}</td><td class="c b">${s.c.O||''}</td>${['MC','UPL','EL','AL','PH'].map(k => e.foreign && F_NOPAY.includes(k) ? '<td class="c na">—</td>' : `<td class="c ${k==='UPL'?'red':'b'}">${s.c[k]||''}</td>`).join('')}<td>${s.off.map(d=>d+'HB').join(', ')}</td><td class="c red">${s.late?hm(s.late):'-'}</td><td class="c b">${s.ot?hm(s.ot):'-'}</td><td>${[s.joined?`MULA KERJA ${e.start.split('-').reverse().join('/')}`:'', (oo => oo.length ? `JUGA DI ${oo.join(', ').toUpperCase()}` : '')(otherOuts(P, e, oid)), s.rem].filter(Boolean).map(esc).join(' · ')}</td>${bank?`<td>${esc(e.bank)}</td><td>${esc(e.acc)}</td>`:''}</tr>`).join('') + `<tr>${'<td>&nbsp;</td>'.repeat(bank?18:16)}</tr>`.repeat(blank);
   const ld = d => `${+d.slice(8)} ${MONTHS_EN[+d.slice(5,7)-1].charAt(0)+MONTHS_EN[+d.slice(5,7)-1].slice(1).toLowerCase()} ${d.slice(0,4)}`;
   const leaves = rows.filter(({s}) => ['UPL','MC','EL','AL'].some(k => s.lv[k].length)).map(({e,s}, i) => { const cols = ['UPL','MC','EL','AL'].map(k => s.lv[k]), n = Math.max(2, ...cols.map(c => c.length));
     return `<div class="lvn">${i+1}. ${esc(e.full)}</div><table class="lvt"><tbody>${Array.from({length:n}, (_, r) => `<tr>${cols.map(c => `<td>${c[r]?ld(c[r]):''}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }).join('');
@@ -1273,8 +1295,8 @@ function recordPaper(P, e){
   const rows = recordRows(P, e), s = summary(P, e), D = ['Ahd','Isn','Sel','Rab','Kha','Jum','Sab'];
   return paperHead('PENYATA KEHADIRAN', `${periodLabel(P)} · ${fmtDate(days(P)[0])} – ${fmtDate(days(P).at(-1))}`)
     + `<table style="margin-bottom:8px"><tbody><tr><td style="text-align:left"><b>Nama:</b> ${esc(e.full)}</td><td style="text-align:left"><b>ID:</b> ${esc(e.no)}</td><td style="text-align:left"><b>Jawatan:</b> ${esc(e.pos)}</td><td style="text-align:left"><b>Outlet:</b> ${esc(outlet(payOutlet(P,e)).name)}</td></tr></tbody></table>
-    <table><thead><tr><th>Tarikh</th><th>Hari</th><th>Roster</th><th>Status</th><th>Masuk</th><th>Keluar</th><th>Jam kerja</th><th>Lewat</th><th>OT</th></tr></thead><tbody>
-    ${rows.map(x => `<tr class="${hol(x.d)?'hol':''}"><td>${fmtDate(x.d)}</td><td>${D[new Date(x.d+'T00:00').getDay()]}</td><td>${x.roster}</td><td><b>${x.code==='W'?(x.m?'Hadir':'—'):x.code}</b></td><td>${x.m?.in||''}</td><td>${x.m?.out||''}</td><td>${x.m?hmShort(x.m.work):''}</td><td style="color:#b91c1c">${x.m?.late?x.m.late+'m':''}</td><td>${x.m?.ot?hmShort(x.m.ot):''}</td></tr>`).join('')}</tbody></table>
+    <table><thead><tr><th>Tarikh</th><th>Hari</th><th>Roster</th><th>Status</th><th>Masuk</th><th>Keluar</th><th>Rehat</th><th>Jam kerja</th><th>Lewat</th><th>OT</th></tr></thead><tbody>
+    ${rows.map(x => `<tr class="${hol(x.d)?'hol':''}"><td>${fmtDate(x.d)}</td><td>${D[new Date(x.d+'T00:00').getDay()]}</td><td>${x.roster}</td><td><b>${x.code==='W'?(x.m?'Hadir':'—'):x.code}</b></td><td>${x.m?.in||''}</td><td>${x.m?.out||''}</td><td>${x.m&&x.m.out&&x.m.out!=='—'?hmShort(x.m.brk ?? brkOf(e)):''}</td><td>${x.m?hmShort(x.m.work):''}</td><td style="color:#b91c1c">${x.m?.late?x.m.late+'m':''}</td><td>${x.m?.ot?hmShort(x.m.ot):''}</td></tr>`).join('')}</tbody></table>
     <p style="margin-top:10px"><b>Ringkasan:</b> Hari kerja ${s.c.W} · Off ${s.c.O} · MC ${s.c.MC} · UPL ${s.c.UPL} · EL ${s.c.EL} · AL ${s.c.AL} · PH ${s.c.PH} · <b>Lewat ${hmShort(s.late)||'0'}</b> · OT ${hmShort(s.ot)||'0'}</p>`;
 }
 function vMyRecord(){
@@ -1336,7 +1358,7 @@ function vSettings(){
 
 function vVersion(){
   return `<div class="ph"><div><h1>Versi</h1><p>Prototaip diuji di sini dahulu. Bila diluluskan, versi yang sama diterbitkan ke app live.</p></div></div>
-  <div class="card vers"><h2 style="font-size:22px">26 Dis 2026</h2><ul><li>Fungsi pemangku dibuang. Peranan setiap pengguna ikut akaun sahaja.</li><li>Tahun cuti baharu ikut kitaran gaji: 26 Dis – 25 Dis. Mulai 26.12.2026, baki AL, EL, MC, hospital & lain-lain diset semula untuk semua pekerja. Kelayakan: AL 8 hari setahun (prorata ikut bulan), MC 14 hari, hospital 60, bersalin 98, paterniti 7. Gaji Disember 2026 masih bayar baki AL tahun 2026.</li><li>Peringkat pejabat: Area manager & Akauntan nampak semua cawangan dan maklumat yang sama seperti pemilik; kebenaran khas (log masuk sulit, padam pekerja, gabung, log keluar semua, lulus terus) kekal pemilik sahaja.</li><li>Status pemilik mutlak: tidak boleh diubah peranan, dipadam, dipangku atau diturunkan oleh sesiapa.</li><li>Pembetulan: pemangkuan peranan tidak lagi menurunkan peranan seseorang (cth. pemilik dipangku sebagai SV tidak boleh masuk app). App tidak lagi tergantung jika cawangan tidak dijumpai.</li><li>MC wajib disertakan gambar sijil semasa memohon. Gambar bukti dipaparkan terus dalam baris permohonan di Kelulusan.</li><li>Kelulusan ringkas: setiap permohonan satu baris (nama, jenis, tarikh) dengan butang Lulus / Tolak; tekan untuk buka butiran, langkah kelulusan dan gambar bukti (boleh dilihat & dikongsi).</li><li>Tarikh mula kerja: kehadiran, roster & gaji dikira mulai tarikh ini. Senarai pekerja & import mesin beri amaran jika ada punch sebelum tarikh mula (atau tarikh mula kosong) dengan butang betulkan ikut punch pertama.</li><li>Popup <b>Kemas kini terkini</b> bila buka app (dan dalam notifikasi): keputusan cuti (lulus / tolak / peringkat), status hari ditukar ke UPL / MC / EL / AL, dan permohonan yang menunggu keputusan anda.</li><li>Pekerja asing: semua cuti berbayar dibuang (AL, MC, hospital, EL, bersalin, paterniti) — borang cuti hanya UPL, tiada "Lapor MC / EL", baki cuti tidak dipaparkan.</li><li>AL lepas (mulai 26 Nov 2026) boleh dimohon semula; popup amaran mesti difahami. Pelulus pilih: <b>Lulus AL</b>, <b>Lulus sebagai UPL</b> atau <b>Tolak</b>.</li><li>Mohon AL kurang 7 hari: masih boleh dihantar — popup amaran (minimum 7 hari, berpotensi ditolak atasan) mesti ditanda "Saya faham". Permohonan ditanda ⚠ Notis kurang 7 hari untuk pelulus.</li><li>Aliran kelulusan cuti: Staf → SV / ASV → Area manager · SV / ASV / Trainer → Area manager dan Pemilik · Area manager → Pemilik.</li><li>Kelulusan dikemas: setiap permohonan tunjuk maklumat pekerja (jawatan, cawangan, Person ID, telefon, baki AL & MC), langkah kelulusan dan butang <b>Lulus</b> / <b>Tolak</b> yang jelas. Pemilik boleh lulus atau tolak terus di mana-mana peringkat (cuti & pindah).</li><li>Jadual & kehadiran yang dikemas kini SV = rekod sebenar (hadir, off, cuti). Fail Timecard hanya panduan jam kerja & lewat — lewat/OT hanya dikira pada hari kerja dalam jadual; kalendar import ikut jadual, hari kerja tanpa punch ditanda.</li><li>Kongsi ke WhatsApp: fail dihantar sekali sahaja (tiada teks tambahan; butang dikunci semasa berkongsi) — elak fail berganda.</li><li>Import mesin: jika dua Person ID dipadankan kepada pekerja yang sama, kehadiran kedua-duanya <b>digabung</b> (kalendar, jumlah & simpan) — hari bertindih ambil rekod yang lengkap.</li><li>Supervisor (SV): kerja 8 jam — jika clock in hingga clock out cukup 8 jam sehari, tiada lewat; kurang 8 jam baru dikira lewat (kekurangannya).</li><li>Import mesin: Person ID tanpa akaun app (cth. sudah resign) boleh terus <b>disimpan sebagai pekerja baharu</b> — kehadiran & gaji bulan itu dikira; status Notis dan ingatan untuk resign selepas gaji dibayar.</li><li>Pekerja asing (pasport, bukan Malaysia): medan KWSP, PERKESO/SIP & LINDUNG tidak dipaparkan dan tidak dikira dalam markah Maklumat; gaji tiada potongan berkanun.</li><li>Import mesin: satu fail sahaja (Timecard Report). Selepas muat naik, senarai pekerja terus dipaparkan untuk dipadankan; tekan nama → kalendar punch masuk & keluar setiap hari dengan cawangan. Lebih 1 hari cuti seminggu ditanda kuning.</li></ul></div>
+  <div class="card vers"><h2 style="font-size:22px">26 Dis 2026</h2><ul><li>Semak setiap pekerja kini ada senarai perbandingan harian roster SV vs punch in/out, anomali ditanda merah.</li><li>Staf yang pindah / pinjam outlet: laporan kehadiran setiap outlet menyenaraikan semua yang pernah punch di outlet itu dalam tempoh tersebut. Hari kerja, lewat & OT dikira ikut hari di outlet itu sahaja, dengan catatan "JUGA DI …".</li><li>Semua nama dalam Timecard wajib masuk laporan: nama yang belum dipadankan disimpan automatik sebagai pekerja (tanpa app) semasa simpan import. Lengkapkan maklumat mereka di tab Pekerja. Rekod pekerja kosong tanpa nama tidak lagi dipaparkan.</li><li>Semua rekod punch sedia ada (termasuk Disember 2026) dikira semula ikut rehat tetap & peraturan jam baharu.</li><li>ASV kerja syif 12 jam sama seperti staf biasa (7.5 jam biasa + OT, rehat 1 jam 30 minit).</li><li>SV / ASV tidak boleh ubah rekod kehadiran sendiri atau SV / ASV lain; hanya staf bawahan. Rekod SV / ASV diubah oleh Area manager / Pemilik.</li><li>Anomali kehadiran: masuk lewat lebih 1 jam & punch tak lengkap diserlahkan merah dalam Semakan sistem vs mesin; boleh pinda clock in / out terus dari situ jika terlupa punch.</li><li>Punch tak lengkap: SV boleh pinda clock in / out dari Semak; pindaan dihantar kepada Area manager / Pemilik untuk kelulusan (tab Kelulusan → Perubahan attendance). Pejabat ubah terus.</li><li>Rehat tetap: staf syif 12 jam rehat 1 jam 30 minit, SV syif 8 jam rehat 1 jam. Jam kerja & OT dikira selepas tolak rehat; lajur Rehat ditambah dalam laporan kehadiran.</li><li>Fungsi pemangku dibuang. Peranan setiap pengguna ikut akaun sahaja.</li><li>Tahun cuti baharu ikut kitaran gaji: 26 Dis – 25 Dis. Mulai 26.12.2026, baki AL, EL, MC, hospital & lain-lain diset semula untuk semua pekerja. Kelayakan: AL 8 hari setahun (prorata ikut bulan), MC 14 hari, hospital 60, bersalin 98, paterniti 7. Gaji Disember 2026 masih bayar baki AL tahun 2026.</li><li>Peringkat pejabat: Area manager & Akauntan nampak semua cawangan dan maklumat yang sama seperti pemilik; kebenaran khas (log masuk sulit, padam pekerja, gabung, log keluar semua, lulus terus) kekal pemilik sahaja.</li><li>Status pemilik mutlak: tidak boleh diubah peranan, dipadam, dipangku atau diturunkan oleh sesiapa.</li><li>Pembetulan: pemangkuan peranan tidak lagi menurunkan peranan seseorang (cth. pemilik dipangku sebagai SV tidak boleh masuk app). App tidak lagi tergantung jika cawangan tidak dijumpai.</li><li>MC wajib disertakan gambar sijil semasa memohon. Gambar bukti dipaparkan terus dalam baris permohonan di Kelulusan.</li><li>Kelulusan ringkas: setiap permohonan satu baris (nama, jenis, tarikh) dengan butang Lulus / Tolak; tekan untuk buka butiran, langkah kelulusan dan gambar bukti (boleh dilihat & dikongsi).</li><li>Tarikh mula kerja: kehadiran, roster & gaji dikira mulai tarikh ini. Senarai pekerja & import mesin beri amaran jika ada punch sebelum tarikh mula (atau tarikh mula kosong) dengan butang betulkan ikut punch pertama.</li><li>Popup <b>Kemas kini terkini</b> bila buka app (dan dalam notifikasi): keputusan cuti (lulus / tolak / peringkat), status hari ditukar ke UPL / MC / EL / AL, dan permohonan yang menunggu keputusan anda.</li><li>Pekerja asing: semua cuti berbayar dibuang (AL, MC, hospital, EL, bersalin, paterniti) — borang cuti hanya UPL, tiada "Lapor MC / EL", baki cuti tidak dipaparkan.</li><li>AL lepas (mulai 26 Nov 2026) boleh dimohon semula; popup amaran mesti difahami. Pelulus pilih: <b>Lulus AL</b>, <b>Lulus sebagai UPL</b> atau <b>Tolak</b>.</li><li>Mohon AL kurang 7 hari: masih boleh dihantar — popup amaran (minimum 7 hari, berpotensi ditolak atasan) mesti ditanda "Saya faham". Permohonan ditanda ⚠ Notis kurang 7 hari untuk pelulus.</li><li>Aliran kelulusan cuti: Staf → SV / ASV → Area manager · SV / ASV / Trainer → Area manager dan Pemilik · Area manager → Pemilik.</li><li>Kelulusan dikemas: setiap permohonan tunjuk maklumat pekerja (jawatan, cawangan, Person ID, telefon, baki AL & MC), langkah kelulusan dan butang <b>Lulus</b> / <b>Tolak</b> yang jelas. Pemilik boleh lulus atau tolak terus di mana-mana peringkat (cuti & pindah).</li><li>Jadual & kehadiran yang dikemas kini SV = rekod sebenar (hadir, off, cuti). Fail Timecard hanya panduan jam kerja & lewat — lewat/OT hanya dikira pada hari kerja dalam jadual; kalendar import ikut jadual, hari kerja tanpa punch ditanda.</li><li>Kongsi ke WhatsApp: fail dihantar sekali sahaja (tiada teks tambahan; butang dikunci semasa berkongsi) — elak fail berganda.</li><li>Import mesin: jika dua Person ID dipadankan kepada pekerja yang sama, kehadiran kedua-duanya <b>digabung</b> (kalendar, jumlah & simpan) — hari bertindih ambil rekod yang lengkap.</li><li>Supervisor (SV): kerja 8 jam — jika clock in hingga clock out cukup 8 jam sehari, tiada lewat; kurang 8 jam baru dikira lewat (kekurangannya).</li><li>Import mesin: Person ID tanpa akaun app (cth. sudah resign) boleh terus <b>disimpan sebagai pekerja baharu</b> — kehadiran & gaji bulan itu dikira; status Notis dan ingatan untuk resign selepas gaji dibayar.</li><li>Pekerja asing (pasport, bukan Malaysia): medan KWSP, PERKESO/SIP & LINDUNG tidak dipaparkan dan tidak dikira dalam markah Maklumat; gaji tiada potongan berkanun.</li><li>Import mesin: satu fail sahaja (Timecard Report). Selepas muat naik, senarai pekerja terus dipaparkan untuk dipadankan; tekan nama → kalendar punch masuk & keluar setiap hari dengan cawangan. Lebih 1 hari cuti seminggu ditanda kuning.</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">25 Dis 2026</h2><ul><li>Pemilik: <b>Log keluar semua pengguna</b> di Tetapan → Pengguna.</li><li>Kategori pekerja ikut warganegara: selain Malaysia = pekerja asing (dibetulkan automatik, termasuk senarai Lokal/Asing & gaji).</li><li>Import: Person ID yang dipadankan terus disimpan; senarai padanan & fail yang dimuat naik juga disimpan — buka semula app, sambung dari tempat yang sama (sehingga Simpan / Batal).</li><li>"System name" dibuang dari laporan, export & senarai pekerja — <b>Person ID</b> diletak di sebelah nama penuh.</li><li>Amaran pekerja berganda (nama / IC / Person ID sama) di Pekerja, Import & notifikasi — pemilik boleh Gabung data, Padam satu, atau tanda Bukan sama.</li><li>Import: pekerja yang pindah cawangan dalam tempoh disusun ikut cawangan setiap hari (dari kehadiran sistem).</li><li>Import mesin: satu senarai <b>Padanan Person ID · login</b> untuk kedua-dua fail — padanan & pilihan dibuat sekali sahaja ikut cawangan, dengan nama pengguna log masuk app.</li><li>Pemilik sahaja: bahagian <b>Log masuk (sulit)</b> di maklumat pekerja — nama pengguna & kata laluan (tunjuk/salin), dan tetapkan kata laluan baharu.</li><li>Import mesin: pekerja yang dipadankan (automatik atau dipilih) terus diisi Person ID dalam maklumat pekerja — tak perlu tunggu Simpan. Senarai disusun ikut cawangan (Person ID menaik). Nama yang tidak dipadankan dikumpul ikut cawangan yang dijangka dari Person ID; senarai pilih pekerja dikumpul ikut cawangan, cawangan dijangka di atas.</li><li>Pemilik sahaja: lajur <b>Log masuk</b> di senarai pekerja — nama pengguna, peranan & butang set semula kata laluan.</li><li>Satu butang kecil <b>Export</b> menggantikan Cetak A4 / WhatsApp / Export / PDF. Tekan → pilih fail (PDF A4 atau Excel) → WhatsApp atau Simpan.</li><li>Import fail mesin kehadiran hanya untuk peringkat pejabat (Area manager, Akauntan, Pemilik). SV & ASV tidak lagi nampak halaman muat naik.</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">v2.8 — 25 Dis 2026</h2><ul><li>Selepas import, Jadual & kehadiran terus ke paparan <b>Ikut pekerja</b>: ketik nama = laporan & kalendar kehadiran staf itu (hari ada punch, lewat, jam kerja, OT, punch tak lengkap) + WhatsApp / Export laporan staf.</li><li>Setiap tarikh dalam kalendar papar <b>clock in & clock out</b>. Ketik tarikh = ubah status atau masa clock in / out (lewat, jam kerja & OT dikira semula; masa yang diubah ditanda emas dengan siapa & bila).</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">v2.7 — 25 Dis 2026</h2><ul><li>Import mesin: satu halaman untuk SEMUA pekerja (tiada pilihan cawangan) dengan dua petak muat naik — <b>Attendance Report</b> & <b>Timecard Management</b>. Rekod ikut Person ID; pekerja pindah cawangan kekal satu rekod, setiap hari disimpan ke cawangan pada tarikh itu.</li><li>Butang "Salin ke Excel" / "Muat turun Excel" diganti <b>WhatsApp</b> (hijau) & <b>⬇ Export</b> — Jadual & kehadiran, Laporan kehadiran, Gaji, Caruman & senarai bayaran.</li><li>Export kehadiran = semua pekerja semua cawangan (helaian Semua pekerja + setiap cawangan + Cuti).</li></ul></div>
@@ -1593,9 +1615,9 @@ document.addEventListener('click', ev => {
   if (a === 'formReset') { S.formula = JSON.parse(JSON.stringify(FORMULA0)); logAct('formula gaji kembali ke asal'); save(); render(); toast('Formula kembali ke asal'); }
   if (a === 'impSample') analyse(sampleRows(), `contoh-mesin-${outlet(S.outletSel).name.toLowerCase().replace(/\s/g,'-')}-${S.period}.csv`);
   if (a === 'impCancel') { IMP = null; IMPS = null; impPersist(); render(); }
-  if (a === 'impApply') { IMPDONE = {}; if (IMPS) impApplySummary(); if (!IMP) { IMPS = null; save(); location.hash = 'kehadiran'; render(); return; } let n = 0, learn = 0; const mine = new Set(myOutlets().map(o => o.id)), okO = oid => (mine.has(oid) || LVL() >= 3) && stOf(IMP.P, oid).st !== 'sah'; IMP.rows.filter(r => r.e && r.days.some(x => okO(outletOn(r.e, x.d) || r.oid))).forEach(r => { const rec = recOf(IMP.P, r.e.id), e = r.e;
+  if (a === 'impApply') { IMPDONE = {}; impAutoNew(); if (IMPS) impApplySummary(); if (!IMP) { IMPS = null; save(); location.hash = 'kehadiran'; render(); return; } let n = 0, learn = 0; const mine = new Set(myOutlets().map(o => o.id)), okO = oid => (mine.has(oid) || LVL() >= 3) && stOf(IMP.P, oid).st !== 'sah'; IMP.rows.filter(r => r.e && r.days.some(x => okO(outletOn(r.e, x.d) || r.oid))).forEach(r => { const rec = recOf(IMP.P, r.e.id), e = r.e;
       if (!e.mname && r.name) { e.mname = r.name; learn++; } if (!e.machineId && r.key && r.key !== r.name) e.machineId = r.key;
-      r.days.forEach(x => { if (!okO(outletOn(e, x.d) || r.oid)) return; const done = (IMPDONE[e.id] ||= {}), pv = done[x.d]; if (pv && !dayBetter(x, pv)) return; done[x.d] = x; const o = {in:x.in, out:x.out, late:x.late, work:x.work, ot:x.ot, short:x.short, oid: (isTrainer(e) ? rec.loc?.[x.d] : '') || outletOn(e, x.d) || r.oid}; if (x.miss) o.miss = x.miss; rec.daily[x.d] = o; });
+      r.days.forEach(x => { if (!okO(outletOn(e, x.d) || r.oid)) return; const done = (IMPDONE[e.id] ||= {}), pv = done[x.d]; if (pv && !dayBetter(x, pv)) return; done[x.d] = x; const o = {in:x.in, out:x.out, late:x.late, brk:x.brk, work:x.work, ot:x.ot, short:x.short, oid: (isTrainer(e) ? rec.loc?.[x.d] : '') || outletOn(e, x.d) || r.oid}; if (x.miss) o.miss = x.miss; rec.daily[x.d] = o; });
       const ds = days(IMP.P), dl = Object.entries(rec.daily).filter(([d]) => ds.includes(d) && isWorkDay(IMP.P, e, d)); rec.late = dl.reduce((t, [, x]) => t + (x.late || 0), 0); rec.ot = dl.reduce((t, [, x]) => t + (x.ot || 0), 0); n++; });
     if (learn) logAct(`ingat ${learn} nama mesin kehadiran`);
     logAct(`import fail mesin ${IMP.file} (${n} pekerja)`); IMP = null; IMPS = null; impPersist(); S.kview = 'off'; save(); location.hash = 'kehadiran'; render(); toast(`${n} pekerja dikemas kini — lewat & OT dari mesin`); }
@@ -1742,7 +1764,15 @@ const lvTs = l => l.ts || (l.at + 'T09:00:00');
 
 /* ---------- Gaji ---------- */
 const PAYT = {fixed:'RM tetap', att:'Kehadiran penuh (tiada cuti sebulan)', sales:'% jualan bersih cawangan', kpi:'KPI outlet — penuh jika capai minimum', kpiPct:'KPI outlet — ikut skor %'};
-const hrsOf = (e, R = rateAt()) => +e.hrsDay || ({sv: 8, asv: 12})[posRole(e)] || R.hoursDay || 7.5;
+const hrsOf = (e, R = rateAt()) => +e.hrsDay || ({sv: 8})[posRole(e)] || R.hoursDay || 7.5;
+/* Rehat tetap: syif 8 jam (SV) rehat 1 jam; syif 12 jam (staf lain) rehat 1 jam 30 minit */
+const is8h = e => !!e && posRole(e) === 'sv';
+const brkOf = e => is8h(e) ? 60 : 90;
+function workOf(e, clock){   // clock = minit antara clock in & clock out
+  const C = S.cfg, brk = brkOf(e), H = e ? hrsOf(e) * 60 : C.hoursPerDay * 60, maxOT = (C.maxOT ?? 3) * 60;
+  if (is8h(e)) { const net = Math.max(0, clock - brk), cap = H - brk; return {brk, work: Math.min(net, cap), ot: Math.min(Math.max(0, clock - H), maxOT), short: Math.max(0, H - clock)}; }
+  const net = Math.max(0, clock - brk), need = Math.min(H, 720 - brk); return {brk, work: Math.min(net, H), ot: Math.min(Math.max(0, net - H), maxOT), short: Math.max(0, need - net)};
+}
 const attFull = (P, e) => { const s = summary(P, e); return !['MC','EL','AL','UPL','TH','CK'].some(k => s.c[k]); };
 const salesOf = (P, oid) => S.sales?.[P]?.[oid]?.amount || 0;
 function itemsOf(e){ if (e.items) return e.items; const out = []; if (e.allow) out.push({id:'allow', kind:'allow', name:'Elaun tetap', type:'fixed', value:e.allow}); if (e.kpiAllow) out.push({id:'kpi', kind:'inc', name:'Elaun KPI', type:'kpi', value:e.kpiAllow}); return out; }
@@ -2139,15 +2169,16 @@ function bellSheet(){
 
 /* ---------- Kelulusan ---------- */
 function vApprovalsBase(){
-  const L = leavesToApprove(), T = transfersToApprove(), Py = paysToAct(), B = LVL() >= 3 ? S.employees.filter(e => e.bankPending && canOutlet(curOutlet(e))) : [];
+  const L = leavesToApprove(), T = transfersToApprove(), Py = paysToAct(), B = LVL() >= 3 ? S.employees.filter(e => e.bankPending && canOutlet(curOutlet(e))) : [], PQ = punchReqs();
   const mineOut = S.leaves.filter(l => l.status === 'pending' && !canApproveLeave(l) && canOutlet(outletOn(emp(l.emp), l.from)));
   const hist = S.leaves.filter(l => l.status !== 'pending' && canOutlet(outletOn(emp(l.emp), l.from))).slice(-8).reverse();
-  const tAll = S.transfers.filter(t => canOutlet(t.from) || canOutlet(t.to) || can('view_all')), N = L.length + T.length + Py.length + B.length;
+  const tAll = S.transfers.filter(t => canOutlet(t.from) || canOutlet(t.to) || can('view_all')), N = L.length + T.length + Py.length + B.length + PQ.length;
   return `<div class="ph"><div><h1>${N ? `${N} menunggu anda` : 'Tiada permohonan menunggu'}</h1><p>Cuti 2 peringkat · gaji · pindah outlet · tukar bank</p></div>${can('transfer_req')?`<button class="btn pri" data-act="trNew">Mohon pindah pekerja</button>`:''}</div>
     <div style="display:grid;gap:16px">
     <section class="card"><h2 style="font-size:22px">Cuti</h2><p class="note" style="margin-top:0">Staf: SV / ASV → Area manager. SV / ASV / Trainer: Area manager dan Pemilik. Area manager: Pemilik. Pemilik boleh lulus atau tolak terus di mana-mana peringkat.</p>${L.length ? L.map(l => leaveRow(l, true)).join('') : '<p class="mut">Tiada cuti menunggu anda.</p>'}
       ${mineOut.length ? `<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Menunggu peringkat lain (${mineOut.length})</summary>${mineOut.map(l => leaveRow(l, false)).join('')}</details>` : ''}
       ${hist.length ? `<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Keputusan terkini</summary>${hist.map(l => leaveRow(l, false)).join('')}</details>` : ''}</section>
+    ${PQ.length ? `<section class="card"><h2 style="font-size:22px">Perubahan attendance</h2><p class="note" style="margin-top:0">SV pinda clock in / out (punch tak lengkap atau salah). Lulus untuk guna masa baharu dalam kehadiran & gaji.</p>${PQ.map(x => { const id = `${x.P}|${x.e.id}|${x.d}`, w = x.m.pend.in && x.m.pend.out ? workOf(x.e, ((parseTime(x.m.pend.out) - parseTime(x.m.pend.in)) + 1440) % 1440) : null; return `<div class="ap"><div><b>${esc(x.e.full || x.e.sys)}</b><div class="note">${fmtDate(x.d)} · ${esc(outlet(x.m.oid || outletOn(x.e, x.d))?.name || '')}</div><div>Asal: ${x.m.pendOnly ? 'tiada punch' : `${esc(x.m.in || '—')} – ${esc(x.m.out || '—')}`} → <b>${esc(x.m.pend.in || '—')} – ${esc(x.m.pend.out || '—')}</b>${w ? ` <span class="note">(rehat ${hmShort(w.brk)} · kerja ${hmShort(w.work)}${w.ot ? ` · OT ${hmShort(w.ot)}` : ''})</span>` : ''}</div><div class="note">Oleh ${esc(x.m.pend.by)} · ${fmtDate(x.m.pend.at)}</div></div>${apBtns('punchOk', 'punchNo', id)}</div>`; }).join('')}</section>` : ''}
     ${B.length ? `<section class="card"><h2 style="font-size:22px">Tukar akaun bank</h2><p class="note" style="margin-top:0">Perubahan bank oleh SV perlu disahkan manager sebelum gaji dibayar.</p>${B.map(e => `<div class="ap"><div><b>${esc(e.sys)}</b><div>${esc(e.bank)} ${esc(e.acc)} → <b>${esc(e.bankPending.bank)} ${esc(e.bankPending.acc)}</b></div><div class="note">Pemegang: ${esc(e.bankPending.bankHolder || '—')} · oleh ${esc(e.bankPending.by)} ${fmtDate(e.bankPending.at)}</div></div><div class="row"><button class="btn sm" data-act="bankNo" data-id="${e.id}">Tolak</button><button class="btn sm pri" data-act="bankOk" data-id="${e.id}">Sahkan</button></div></div>`).join('')}</section>` : ''}
     ${Py.length ? `<section class="card"><h2 style="font-size:22px">Gaji</h2>${Py.map(x => `<div class="ap"><div><b>Gaji ${esc(outlet(x.oid).name)} · ${periodLabel(x.P)}</b><div>${pill(x.st)}</div></div><button class="btn sm pri" data-act="goPay" data-o="${x.oid}" data-p="${x.P}">${x.st==='lulus'?'Semak & bayar':'Semak & lulus'}</button></div>`).join('')}</section>` : ''}
     ${(can('transfer_mgr')||can('transfer_own')||can('transfer_req')) ? `<section class="card"><h2 style="font-size:22px">Pindah / pinjam staf antara outlet</h2><p class="note">Perlu lulus area manager, kemudian pemilik (pemilik boleh lulus terus). Rekod kehadiran ikut pekerja.</p>${tAll.length ? tAll.slice().reverse().map(t => transferRow(t, canActTransfer(t))).join('') : '<p class="mut">Tiada permohonan pindah.</p>'}</section>` : ''}
@@ -2367,8 +2398,8 @@ function indivReport(P, e){
     <div class="itiles">${tile('Hari kerja', s.c.W)}${tile('Off', s.c.O)}${tile('MC', s.c.MC, s.c.MC)}${tile('UPL', s.c.UPL, s.c.UPL)}${tile('EL', s.c.EL)}${tile('AL', s.c.AL)}${tile('PH', s.c.PH)}${s.c.CK ? tile('Cuti khas', s.c.CK) : ''}${s.c.TH ? tile('Tidak hadir', s.c.TH, 1) : ''}${tile('Jam kerja', hmShort(work) || '0')}${tile(`Lewat (${lateDays} hari)`, hmShort(s.late) || '0', s.late)}${tile('OT', hmShort(s.ot) || '0')}${shortMin ? tile('Kurang jam', hmShort(shortMin), 1) : ''}</div>
     <h4>Outlet bertugas</h4><table><thead><tr><th>Outlet</th><th>Dari</th><th>Hingga</th><th>Hari kerja</th><th>Off</th><th>Cuti</th></tr></thead><tbody>${Object.values(byO).map(b => `<tr><td style="text-align:left"><b>${esc(outlet(b.o)?.name || '—')}</b></td><td>${fmtDate(b.from)}</td><td>${fmtDate(b.to)}</td><td><b>${b.W}</b></td><td>${b.off}</td><td>${b.lv}</td></tr>`).join('')}</tbody></table>
     ${Object.keys(byO).length > 1 ? '<p class="note" style="margin:4px 0 0">Pekerja bertugas di lebih dari satu outlet dalam tempoh ini (pindah / pinjam).</p>' : ''}
-    <h4>Rekod harian</h4><table class="daily"><thead><tr><th>Tarikh</th><th>Hari</th><th>Outlet</th><th>Roster</th><th>Status</th><th>Masuk</th><th>Keluar</th><th>Jam</th><th>Lewat</th><th>OT</th></tr></thead><tbody>
-    ${rows.map(y => `<tr class="${y.k === 'O' ? 'o' : y.k !== 'W' ? 'l' : ''}"><td>${fmtDate(y.d)}</td><td>${DN[new Date(y.d + 'T00:00').getDay()]}</td><td style="text-align:left">${esc(outlet(y.o)?.name?.replace(/^Artisan /, '') || '—')}</td><td>${esc(y.rs || '')}</td><td style="text-align:left">${y.k === 'W' ? esc(y.st[2]) : y.k === 'O' ? 'Off' : esc(LT[y.k] || y.k)}</td><td>${y.x?.in || ''}</td><td>${y.x?.out || ''}</td><td>${y.x?.work != null ? hmShort(y.x.work + (y.x.ot || 0)) : ''}</td><td>${y.x?.late ? y.x.late + 'm' : ''}</td><td>${y.x?.ot ? hmShort(y.x.ot) : ''}</td></tr>`).join('')}</tbody></table>
+    <h4>Rekod harian</h4><table class="daily"><thead><tr><th>Tarikh</th><th>Hari</th><th>Outlet</th><th>Roster</th><th>Status</th><th>Masuk</th><th>Keluar</th><th>Rehat</th><th>Jam</th><th>Lewat</th><th>OT</th></tr></thead><tbody>
+    ${rows.map(y => `<tr class="${y.k === 'O' ? 'o' : y.k !== 'W' ? 'l' : ''}"><td>${fmtDate(y.d)}</td><td>${DN[new Date(y.d + 'T00:00').getDay()]}</td><td style="text-align:left">${esc(outlet(y.o)?.name?.replace(/^Artisan /, '') || '—')}</td><td>${esc(y.rs || '')}</td><td style="text-align:left">${y.k === 'W' ? esc(y.st[2]) : y.k === 'O' ? 'Off' : esc(LT[y.k] || y.k)}</td><td>${y.x?.in || ''}</td><td>${y.x?.out || ''}</td><td>${y.x?.out && y.x.out !== '—' ? hmShort(y.x.brk ?? brkOf(e)) : ''}</td><td>${y.x?.work != null ? hmShort(y.x.work + (y.x.ot || 0)) : ''}</td><td>${y.x?.late ? y.x.late + 'm' : ''}</td><td>${y.x?.ot ? hmShort(y.x.ot) : ''}</td></tr>`).join('')}</tbody></table>
     ${s.rem ? `<p class="note">Catatan: ${esc(s.rem)}</p>` : ''}`;
 }
 document.addEventListener('change', ev => { if (ev.target.id === 'repEmp') { S.repEmp = ev.target.value; save(); render(); } });
@@ -2414,12 +2445,13 @@ function attMethods(P, oid, locked){
 }
 function reconData(P, oid){
   const ds = days(P).filter(d => d <= TODAY), out = [];
-  staffIn(P, oid).forEach(e => { const r = recOf(P, e.id), it = {e, sched:0, punch:0, nop:[], offp:[], late:[], lateM:0, short:0};
-    ds.forEach(d => { if (d < e.start || outletOn(e, d) !== oid) return; const k = attCode(P, e, d) || 'W', x = r.daily[d], real = x && !x.manual;
+  staffIn(P, oid).forEach(e => { const r = recOf(P, e.id), it = {e, sched:0, punch:0, nop:[], offp:[], late:[], lateM:0, short:0, miss:[], big:[]};
+    ds.forEach(d => { if (d < e.start || outletOn(e, d) !== oid) return; const k = attCode(P, e, d) || 'W', x = r.daily[d], real = x && !x.manual && !x.pendOnly;
       if (k === 'W') it.sched++; if (real) it.punch++;
-      if (k === 'W' && !x) it.nop.push(d);
+      if (k === 'W' && (!x || x.pendOnly)) it.nop.push(d);
+      if (k === 'W' && real && x.miss) it.miss.push(d);
       if (k !== 'W' && real) it.offp.push(d);
-      if (real && x.late > 0) { it.late.push(d); it.lateM += x.late; }
+      if (real && x.late > 0) { it.late.push(d); it.lateM += x.late; if (x.late >= 60) it.big.push(d); }
       if (real) it.short += x.short || 0; });
     out.push(it); });
   return out;
@@ -2427,20 +2459,27 @@ function reconData(P, oid){
 function reconCard(P, oid, locked){
   const D = reconData(P, oid), has = D.some(x => x.punch);
   if (!has) return `<div class="card" style="margin-bottom:12px"><b>Semakan mesin kehadiran</b><p class="note" style="margin:4px 0 0">Belum ada rekod mesin untuk ${periodLabel(P)}. Hari kerja dikira dari roster & cuti. ${can('import') ? 'Import fail mesin untuk semak lewat dan padanan.' : 'Pejabat akan muat naik fail mesin.'}</p></div>`;
-  const T = k => D.reduce((t, x) => t + (Array.isArray(x[k]) ? x[k].length : x[k]), 0), bad = T('nop') + T('offp');
+  const T = k => D.reduce((t, x) => t + (Array.isArray(x[k]) ? x[k].length : x[k]), 0), bad = T('nop') + T('offp') + T('big') + T('miss');
   return `<div class="card" style="margin-bottom:12px;${bad ? 'border-color:var(--red)' : ''}"><div class="row" style="justify-content:space-between"><b>Semakan sistem vs mesin</b><span class="note">${periodLabel(P)} hingga ${dShort(TODAY < days(P).at(-1) ? TODAY : days(P).at(-1))}</span></div>
+    ${T('big') || T('miss') ? `<div class="ios-banner" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:#fdecea;color:#b71c1c;font-weight:600">⚠ Anomali: ${T('big') ? `${T('big')} kali masuk lewat lebih 1 jam` : ''}${T('big') && T('miss') ? ' · ' : ''}${T('miss') ? `${T('miss')} punch tak lengkap` : ''} — mungkin lupa punch di mesin. Tekan Semak untuk pinda clock in / out.</div>` : ''}
     <div class="itiles" style="margin-top:8px"><div class="it"><b style="color:${T('late') ? '#c62828' : 'inherit'}">${T('late')}</b><span>kali lewat · ${hmShort(T('lateM')) || '0'}</span></div><div class="it"><b style="color:${T('nop') ? '#c62828' : 'inherit'}">${T('nop')}</b><span>hari kerja tiada punch</span></div><div class="it"><b style="color:${T('offp') ? '#b8862b' : 'inherit'}">${T('offp')}</b><span>punch pada hari off / cuti</span></div><div class="it"><b>${hmShort(T('short')) || '0'}</b><span>kurang jam</span></div></div>
     <div class="scroll" style="margin-top:8px"><table class="stack"><thead><tr><th>Pekerja</th><th class="num">Hari kerja (sistem)</th><th class="num">Hari ada punch</th><th class="num">Lewat</th><th class="num">Tiada punch</th><th class="num">Punch hari off</th><th></th></tr></thead><tbody>
-    ${D.sort((a, b) => b.lateM - a.lateM).map(x => `<tr><td><b>${esc(x.e.sys)}</b></td><td class="num">${x.sched}</td><td class="num">${x.punch}</td><td class="num">${x.late.length ? `<span class="warn">${x.late.length} kali · ${hmShort(x.lateM)}</span>` : '—'}${S.machSum?.[P]?.[x.e.id] ? `<div class="note">laporan mesin ${hmShort(S.machSum[P][x.e.id].late) || '0'}</div>` : ''}</td><td class="num">${x.nop.length ? `<span class="warn">${x.nop.length}</span>` : '—'}</td><td class="num">${x.offp.length || '—'}</td><td>${x.nop.length || x.offp.length || x.late.length ? `<button class="btn sm" data-act="recon" data-id="${x.e.id}">Semak</button>` : '<span style="color:#2e9e4f">✓ padan</span>'}</td></tr>`).join('')}</tbody></table></div>
+    ${D.sort((a, b) => b.lateM - a.lateM).map(x => `<tr><td><b>${esc(x.e.sys)}</b></td><td class="num">${x.sched}</td><td class="num">${x.punch}</td><td class="num">${x.late.length ? `<span class="warn">${x.late.length} kali · ${hmShort(x.lateM)}</span>` : '—'}${x.big.length ? `<div style="color:#c62828;font-weight:700;font-size:12px">⚠ ${x.big.length}× lewat &gt; 1 jam</div>` : ''}${x.miss.length ? `<div style="color:#c62828;font-weight:700;font-size:12px">⚠ ${x.miss.length} punch tak lengkap</div>` : ''}${S.machSum?.[P]?.[x.e.id] ? `<div class="note">laporan mesin ${hmShort(S.machSum[P][x.e.id].late) || '0'}</div>` : ''}</td><td class="num">${x.nop.length ? `<span class="warn">${x.nop.length}</span>` : '—'}</td><td class="num">${x.offp.length || '—'}</td><td>${x.nop.length || x.offp.length || x.late.length || x.miss.length ? `<button class="btn sm" data-act="recon" data-id="${x.e.id}">Semak</button>` : '<span style="color:#2e9e4f">✓ padan</span>'}</td></tr>`).join('')}</tbody></table></div>
     <p class="note" style="margin:6px 0 0">Hari kerja dari roster & cuti ialah rekod rasmi; fail mesin sebagai bukti sokongan. Betulkan yang tidak padan sebelum hantar ke manager.</p></div>`;
 }
 function reconSheet(eid){
-  const P = S.period, oid = S.outletSel, x = reconData(P, oid).find(y => y.e.id === eid), r = recOf(P, eid), lock = !can('key_in'), DN = ['Ahd','Isn','Sel','Rab','Kha','Jum','Sab'];
+  const P = S.period, oid = S.outletSel, x = reconData(P, oid).find(y => y.e.id === eid), r = recOf(P, eid), lock = !canWork(x.e), DN = ['Ahd','Isn','Sel','Rab','Kha','Jum','Sab'];
   const dl = d => `${DN[new Date(d + 'T00:00').getDay()]} ${dShort(d)}`;
   const sh = sheet(`<h2 style="font-size:22px">${esc(x.e.sys)}</h2><p class="note" style="margin:0">${periodLabel(P)} · sistem ${x.sched} hari kerja · mesin ${x.punch} hari</p>
-    ${x.late.length ? `<div class="ios-h">Lewat (${x.late.length} kali · ${hmShort(x.lateM)})</div><div class="ios-list">${x.late.map(d => `<div class="ios-row plain" style="cursor:default"><span class="tx">${dl(d)}<small>Masuk ${r.daily[d].in} · keluar ${r.daily[d].out}</small></span><span class="val warn">${r.daily[d].late} minit</span></div>`).join('')}</div>` : ''}
-    ${x.nop.length ? `<div class="ios-h">Hari kerja tiada punch (${x.nop.length})</div><div class="ios-list">${x.nop.map(d => `<div class="ios-row plain" style="cursor:default"><span class="tx">${dl(d)}<small>Jadual: kerja</small></span>${lock ? '' : `<button class="btn sm" data-act="rcFix" data-e="${eid}" data-d="${d}" data-c="TH">Tidak hadir</button><button class="btn sm" data-act="rcFix" data-e="${eid}" data-d="${d}" data-c="HADIR">Hadir</button><button class="btn sm" data-act="rcFix" data-e="${eid}" data-d="${d}" data-c="O">Off</button>`}</div>`).join('')}</div>` : ''}
+    ${x.late.length ? `<div class="ios-h">Lewat (${x.late.length} kali · ${hmShort(x.lateM)})</div><div class="ios-list">${x.late.map(d => `<div class="ios-row plain" style="cursor:default"><span class="tx">${dl(d)}<small>Masuk ${r.daily[d].in} · keluar ${r.daily[d].out}</small></span><span class="val warn" ${r.daily[d].late >= 60 ? 'style="color:#c62828"' : ''}>${r.daily[d].late >= 60 ? '⚠ ' + hmShort(r.daily[d].late) + ' · anomali' : r.daily[d].late + ' minit'}</span>${lock ? '' : `<button class="btn sm" data-act="ecDay" data-e="${eid}" data-d="${d}">Ubah</button>`}</div>`).join('')}</div>` : ''}
+    ${x.nop.length ? `<div class="ios-h">Hari kerja tiada punch (${x.nop.length})</div><div class="ios-list">${x.nop.map(d => `<div class="ios-row plain" style="cursor:default"><span class="tx">${dl(d)}<small>Jadual: kerja</small></span>${lock ? '' : `<button class="btn sm" data-act="rcFix" data-e="${eid}" data-d="${d}" data-c="TH">Tidak hadir</button><button class="btn sm" data-act="rcFix" data-e="${eid}" data-d="${d}" data-c="HADIR">Hadir</button><button class="btn sm" data-act="rcFix" data-e="${eid}" data-d="${d}" data-c="O">Off</button><button class="btn sm" data-act="ecDay" data-e="${eid}" data-d="${d}">Ubah</button>`}</div>`).join('')}</div>` : ''}
+    ${x.miss.length ? `<div class="ios-h">Punch tak lengkap (${x.miss.length})</div><div class="ios-list">${x.miss.map(d => { const m = r.daily[d]; return `<div class="ios-row plain" style="cursor:default"><span class="tx">${dl(d)}<small>Masuk ${esc(m.in || '—')} · keluar ${esc(m.out || '—')}${m.pend ? ` · <span class="warn">pindaan ${esc(m.pend.in || '—')}–${esc(m.pend.out || '—')} menunggu kelulusan</span>` : ''}</small></span>${lock ? '' : `<button class="btn sm" data-act="ecDay" data-e="${eid}" data-d="${d}">${m.pend ? 'Ubah pindaan' : 'Pinda punch'}</button>`}</div>`; }).join('')}</div>` : ''}
     ${x.offp.length ? `<div class="ios-h">Ada punch tetapi off / cuti (${x.offp.length})</div><div class="ios-list">${x.offp.map(d => `<div class="ios-row plain" style="cursor:default"><span class="tx">${dl(d)}<small>Sistem: ${esc(attLbl(attCode(P, x.e, d)))} · mesin ${r.daily[d].in}–${r.daily[d].out}</small></span>${lock ? '' : `<button class="btn sm" data-act="rcFix" data-e="${eid}" data-d="${d}" data-c="W">Tukar ke kerja</button>`}</div>`).join('')}</div>` : ''}
+    ${(() => { const rows = days(P).filter(d => d <= TODAY && d >= x.e.start && outletOn(x.e, d) === oid).map(d => { const k = attCode(P, x.e, d) || 'W', rs = S.roster[d.slice(0,7)]?.[eid]?.[d] || '', m = r.daily[d], real = m && !m.manual && !m.pendOnly;
+        const flag = k === 'W' && !real ? 'Kerja di roster, tiada punch' : k !== 'W' && real ? `${attLbl(k)} di roster, ada punch` : real && m.miss ? 'Punch tak lengkap' : real && m.late >= 60 ? `Lewat ${hmShort(m.late)} (&gt; 1 jam)` : '';
+        return `<tr${flag ? ' style="background:#fdecea"' : ''}><td>${dl(d)}</td><td>${esc(rs || (k === 'W' ? 'W' : k))}</td><td>${k === 'W' ? 'Kerja' : esc(attLbl(k))}</td><td>${real ? esc(m.in || '—') : '—'}</td><td>${real ? esc(m.out || '—') : '—'}</td><td style="color:#c62828;font-weight:600">${flag ? '⚠ ' + flag : '<span style="color:#2e9e4f">✓</span>'}</td></tr>`; });
+      const nb = rows.filter(t => t.includes('⚠')).length;
+      return `<details class="sec" style="margin-top:10px" ${nb ? 'open' : ''}><summary><b>Perbandingan roster SV vs punch</b> <span class="note">${rows.length} hari${nb ? ` · <span style="color:#c62828">${nb} anomali</span>` : ' · semua padan'}</span></summary><div class="scroll"><table class="daily" style="width:100%;font-size:13px"><thead><tr><th>Tarikh</th><th>Roster</th><th>Status</th><th>Masuk</th><th>Keluar</th><th>Semakan</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></details>`; })()}
     <button class="btn" data-x>Tutup</button>`);
   sh.dataset.day = 'recon';
 }
@@ -2448,6 +2487,7 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act=recon],[data-act=rcFix]'); if (!t) return; ev.v2done = true;
   if (t.dataset.act === 'recon') { reconSheet(t.dataset.id); return; }
   const e = emp(t.dataset.e), d = t.dataset.d, c = t.dataset.c, P = periodOf(d) || S.period;
+  if (!canWork(e)) return toast('Rekod SV / ASV hanya boleh diubah oleh Area manager atau Pemilik');
   if (c === 'HADIR') recOf(P, e.id).daily[d] = {in:'manual', out:'manual', late:0, work:rateAt(d).hoursDay * 60, ot:0, manual:true, by:me().name};
   else setAtt(e, d, c);
   logAct(`semakan mesin: ${e.sys} ${dShort(d)} → ${c === 'HADIR' ? 'hadir (disahkan)' : attLbl(c)}`); save();
@@ -2455,11 +2495,22 @@ document.addEventListener('click', ev => {
 }, true);
 
 
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=punchOk],[data-act=punchNo]'); if (!t) return; ev.v2done = true; if (LVL() < 3) return;
+  const [P, eid, d] = t.dataset.id.split('|'), e = emp(eid), rec = recOf(P, eid), m = rec.daily[d]; if (!m?.pend) return;
+  const pd = m.pend;
+  if (t.dataset.act === 'punchNo') { delete m.pend; if (m.pendOnly) delete rec.daily[d]; logAct(`tolak pindaan punch ${e.sys} ${d} (${pd.by})`); toast('Pindaan punch ditolak'); }
+  else { const a = pd.in ? parseTime(pd.in) : null, b = pd.out ? parseTime(pd.out) : null, o = punchCalc(e, d, a, b); o.oid = m.oid || outletOn(e, d); o.edit = {by: `${pd.by} (lulus ${me().name})`, at: TODAY, old: m.pendOnly ? 'tiada punch' : `${m.in || '—'}–${m.out || '—'}`}; rec.daily[d] = o;
+    const ds = days(P), dl = Object.entries(rec.daily).filter(([x]) => ds.includes(x)); rec.late = dl.reduce((s2, [, x]) => s2 + (x.late || 0), 0); rec.ot = dl.reduce((s2, [, x]) => s2 + (x.ot || 0), 0);
+    logAct(`lulus pindaan punch ${e.sys} ${d}: ${pd.in || '—'}–${pd.out || '—'} (${pd.by})`); toast('Pindaan punch diluluskan'); }
+  save(); const y = scrollY; render(); scrollTo(0, y);
+}, true);
+
 /* ---------- Laporan kehadiran: baris & muat turun Excel ---------- */
 function repRows(P, oid){
   const bank = can('view_bank'), L = [['BIL','PERSON ID','FULL NAME','POSITION','KATEGORI','WORKING DAYS','OFFDAY','MC','UPL','EL','AL','PH','OFFDAY (DATE)','LATE HOUR','OT','REMARKS', ...(bank?['BANK','NO AKAUN']:[])]];
-  staffIn(P, oid).forEach((e, i) => { const s = summary(P, e, oid), v = k => e.foreign && F_NOPAY.includes(k) ? '—' : (s.c[k] || '');
-    L.push([i+1, e.machineId || '', e.full, e.pos, e.foreign ? 'ASING' : 'LOKAL', s.c.W, s.c.O||'', v('MC'), s.c.UPL||'', v('EL'), v('AL'), s.c.PH||'', s.off.map(d=>d+'HB').join(', '), s.late?hm(s.late):'-', s.ot?hm(s.ot):'-', [s.joined?`MULA KERJA ${e.start.split('-').reverse().join('/')}`:'', s.rem].filter(Boolean).join(' · '), ...(bank?[e.bank, String(e.acc||'')]:[])]); });
+  repStaff(P, oid).forEach((e, i) => { const s = summary(P, e, oid, true), oo = otherOuts(P, e, oid), v = k => e.foreign && F_NOPAY.includes(k) ? '—' : (s.c[k] || '');
+    L.push([i+1, e.machineId || '', e.full, e.pos, e.foreign ? 'ASING' : 'LOKAL', s.c.W, s.c.O||'', v('MC'), s.c.UPL||'', v('EL'), v('AL'), s.c.PH||'', s.off.map(d=>d+'HB').join(', '), s.late?hm(s.late):'-', s.ot?hm(s.ot):'-', [s.joined?`MULA KERJA ${e.start.split('-').reverse().join('/')}`:'', oo.length ? `JUGA DI ${oo.join(', ').toUpperCase()}` : '', s.rem].filter(Boolean).join(' · '), ...(bank?[e.bank, String(e.acc||'')]:[])]); });
   return L;
 }
 const outBtns = act => `<button class="btn wa" data-act="${act}" data-out="wa" aria-label="Hantar ke WhatsApp">${ICO_WA} WhatsApp</button><button class="btn" data-act="${act}" data-out="x">⬇ Export</button>`;
@@ -2573,12 +2624,13 @@ function ecDaySheet(eid, d){
     ${(() => { const m = recOf(P, e.id).daily[d] || {}; return `<div class="pin"><b>Clock in & clock out</b>${m.edit ? `<p class="note" style="margin:2px 0 0">✏️ Diubah oleh ${esc(m.edit.by)} · ${esc(m.edit.at)}${m.edit.old ? ` (asal ${esc(m.edit.old)})` : ''}</p>` : m.in || m.out ? '<p class="note" style="margin:2px 0 0">Dari fail Timecard Management</p>' : '<p class="note" style="margin:2px 0 0">Tiada punch direkod</p>'}
       <div class="g2" style="margin-top:8px"><label class="f">Clock in<input type="time" id="pIn" value="${/^\d\d:\d\d$/.test(m.in || '') ? m.in : ''}"></label><label class="f">Clock out<input type="time" id="pOut" value="${/^\d\d:\d\d$/.test(m.out || '') ? m.out : ''}"></label></div>
       ${m.in || m.out ? `<p class="note" style="margin:0 0 8px">Lewat ${m.late ? hm(m.late) : '—'} · jam kerja ${hm(m.work || 0)} · OT ${m.ot ? hm(m.ot) : '—'}</p>` : ''}
-      <div class="row" style="justify-content:flex-end"><button class="btn pri" data-act="pSave" data-e="${eid}" data-d="${d}">Simpan clock in / out</button></div></div>`; })()}
+      ${m.pend ? `<p class="note warn" style="margin:0 0 8px">Pindaan ${esc(m.pend.in || '—')}–${esc(m.pend.out || '—')} oleh ${esc(m.pend.by)} menunggu kelulusan</p>` : ''}<div class="row" style="justify-content:flex-end"><button class="btn pri" data-act="pSave" data-e="${eid}" data-d="${d}">${LVL() < 3 ? 'Hantar pindaan untuk kelulusan' : 'Simpan clock in / out'}</button></div></div>`; })()}
     ${LVL() >= 3 ? `<div class="xhb"><b>Kerja khas (luar waktu / pemindahan)</b><p class="note" style="margin:2px 0 8px">Area manager ke atas. Dibayar ikut jam × kadar sejam gaji pokok.</p><div class="g2"><label class="f">Jam<input id="xhH" inputmode="decimal" value="${recOf(P, e.id).xh?.[d]?.h || ''}" placeholder="cth: 4"></label><label class="f">Sebab / lokasi<input id="xhN" value="${esc(recOf(P, e.id).xh?.[d]?.note || '')}" placeholder="cth: bantu outlet Nilai"></label></div><button class="btn pri" data-act="xhSave" data-e="${eid}" data-d="${d}">Simpan kerja khas</button></div>` : (recOf(P, e.id).xh?.[d] ? `<p class="note">Kerja khas: ${recOf(P, e.id).xh[d].h} jam — ${esc(recOf(P, e.id).xh[d].note || '')}</p>` : '')}
     <button class="btn" data-x>Tutup</button>`);
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act=empCal],[data-act=ecDay],[data-act=ecSet]'); if (!t) return; ev.v2done = true;
+  if (!canWork(emp(t.dataset.e)) && t.dataset.act !== 'empCal') return toast('Rekod SV / ASV hanya boleh diubah oleh Area manager atau Pemilik');
   if (t.dataset.act === 'ecDay') { ecDaySheet(t.dataset.e, t.dataset.d); return; }
   if (t.dataset.act === 'ecSet') { const ok = setStatus(emp(t.dataset.e), t.dataset.d, t.dataset.c); if (ok) save(); closeSheet(t.closest('dialog')); setTimeout(() => { const y = scrollY; render(); scrollTo(0, y); }, 200); return; }
   const id = t.dataset.e; S.empOpen = S.empOpen === id ? null : id; save(); render();
@@ -2590,17 +2642,24 @@ function punchCalc(e, d, a, b){
   const C = S.cfg, eo = outlet(outletOn(e, d)), st0 = parseTime(eo?.shift || '10:00'), H = hrsOf(e) * 60;
   if (a == null) return {in:'—', out: b != null ? `${pad(Math.floor(b/60)%24)}:${pad(b%60)}` : '—', late:0, work:0, ot:0, short:0, miss:'in'};
   if (b != null && b < a) b += 1440;
-  const late = Math.max(0, a - st0 - C.grace), span = b != null ? Math.max(0, b - a - C.breakMins) : 0, work = Math.min(span, H), ot = Math.min(Math.max(0, span - H), (C.maxOT ?? 3) * 60);
-  const o = {in:`${pad(Math.floor(a/60))}:${pad(a%60)}`, out: b != null ? `${pad(Math.floor(b/60)%24)}:${pad(b%60)}` : '—', late, work, ot, short: b != null ? Math.max(0, H - span) : 0}; if (b == null) o.miss = 'out'; return o;
+  const clock = b != null ? b - a : 0, late = is8h(e) ? (b != null ? Math.max(0, Math.max(0, H - clock) - C.grace) : 0) : Math.max(0, a - st0 - C.grace), w = b != null ? workOf(e, clock) : {brk:0, work:0, ot:0, short:0};
+  const o = {in:`${pad(Math.floor(a/60))}:${pad(a%60)}`, out: b != null ? `${pad(Math.floor(b/60)%24)}:${pad(b%60)}` : '—', late, brk:w.brk, work:w.work, ot:w.ot, short:w.short}; if (b == null) o.miss = 'out'; return o;
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act=pSave],[data-act=empRep]'); if (!t) return; ev.v2done = true;
   const e = emp(t.dataset.e);
-  if (t.dataset.act === 'empRep') { const P = S.period, oid = t.dataset.o, r = recOf(P, e.id), L = [['TARIKH','HARI','STATUS','CLOCK IN','CLOCK OUT','LEWAT','JAM KERJA','OT','CATATAN']];
-    days(P).filter(d => d >= e.start && outletOn(e, d) === oid).forEach(d => { const m = r.daily[d] || {}, k = attCode(P, e, d) || 'W'; L.push([fmtDate(d), DAYF[new Date(d+'T00:00').getDay()], ATT_NAME[k] || k, m.in || '', m.out || '', m.late ? hm(m.late) : '', m.work ? hm(m.work) : '', m.ot ? hm(m.ot) : '', [m.miss ? 'punch tak lengkap' : '', m.edit ? 'diubah ' + m.edit.by : ''].filter(Boolean).join(' · ')]); });
+  if (t.dataset.act === 'empRep') { const P = S.period, oid = t.dataset.o, r = recOf(P, e.id), L = [['TARIKH','HARI','STATUS','CLOCK IN','CLOCK OUT','REHAT','LEWAT','JAM KERJA','OT','CATATAN']];
+    days(P).filter(d => d >= e.start && outletOn(e, d) === oid).forEach(d => { const m = r.daily[d] || {}, k = attCode(P, e, d) || 'W'; L.push([fmtDate(d), DAYF[new Date(d+'T00:00').getDay()], ATT_NAME[k] || k, m.in || '', m.out || '', m.out && m.out !== '—' ? hm(m.brk ?? brkOf(e)) : '', m.late ? hm(m.late) : '', m.work ? hm(m.work) : '', m.ot ? hm(m.ot) : '', [m.miss ? 'punch tak lengkap' : '', m.edit ? 'diubah ' + m.edit.by : ''].filter(Boolean).join(' · ')]); });
     outRows(L, `Kehadiran ${e.sys} ${P}`, t.dataset.out); return; }
+  if (!canWork(e)) return toast('Rekod SV / ASV hanya boleh diubah oleh Area manager atau Pemilik');
   const d = t.dataset.d, P = periodOf(d) || S.period, rec = recOf(P, e.id), m0 = rec.daily[d] || {}, iv = document.getElementById('pIn')?.value, ov = document.getElementById('pOut')?.value;
   const a = iv ? parseTime(iv) : null, b = ov ? parseTime(ov) : null;
+  if (LVL() < 3) {   // SV: pindaan punch perlu kelulusan Area manager / Pemilik
+    if (a == null && b == null) return toast('Isi clock in dan / atau clock out');
+    const base = rec.daily[d] ? rec.daily[d] : {pendOnly:true, oid: outletOn(e, d)};
+    base.pend = {in: iv || '', out: ov || '', by: me().name, uid: S.me, at: TODAY, ts: Date.now()}; rec.daily[d] = base;
+    logAct(`mohon pinda punch ${e.sys} ${d}: ${iv || '—'}–${ov || '—'}`); save(); closeSheet(t.closest('dialog')); toast('Pindaan punch dihantar — menunggu kelulusan Area manager / Pemilik'); setTimeout(() => { const y = scrollY; render(); scrollTo(0, y); }, 200); return;
+  }
   if (a == null && b == null) { delete rec.daily[d]; } else { const o = punchCalc(e, d, a, b); o.oid = m0.oid || outletOn(e, d); o.edit = {by: me().name, at: TODAY, old: m0.edit?.old ?? (m0.in || m0.out ? `${m0.in || '—'}–${m0.out || '—'}` : '')}; rec.daily[d] = o; }
   const ds = days(P), dl = Object.entries(rec.daily).filter(([x]) => ds.includes(x)); rec.late = dl.reduce((s2, [, x]) => s2 + (x.late || 0), 0); rec.ot = dl.reduce((s2, [, x]) => s2 + (x.ot || 0), 0);
   logAct(`ubah clock in/out ${e.sys} ${d}: ${iv || '—'}–${ov || '—'}`); save(); closeSheet(t.closest('dialog')); toast('Clock in / out disimpan'); setTimeout(() => { const y = scrollY; render(); scrollTo(0, y); }, 200);
@@ -2784,7 +2843,7 @@ document.addEventListener('change', ev => {
 const PKG = {
   staf:   {name:'Staf lokal', items:[['Elaun kehadiran penuh','allow','att',50]]},
   sv:     {name:'Supervisor', basic:2500, hrs:8, items:[['Elaun perjalanan','allow','fixed',150],['Elaun telefon','allow','fixed',50],['Elaun KPI outlet','inc','kpi',300],['Insentif jualan','inc','sales',0.07]]},
-  asv:    {name:'Asst supervisor', basic:1900, hrs:12, items:[['Elaun kehadiran penuh','allow','att',50],['Elaun KPI outlet','inc','kpi',150],['Insentif jualan','inc','sales',0.07]]},
+  asv:    {name:'Asst supervisor', basic:1900, items:[['Elaun kehadiran penuh','allow','att',50],['Elaun KPI outlet','inc','kpi',150],['Insentif jualan','inc','sales',0.07]]},
   asing:  {name:'Pekerja asing', foreign:true, items:[['Elaun kehadiran penuh','allow','att',50]]},
   leader: {name:'Pekerja asing — leader', foreign:true, items:[['Elaun kehadiran penuh','allow','att',50],['Elaun leader','allow','fixed',200]]},
 };
@@ -3084,6 +3143,20 @@ document.addEventListener('click', ev => { const t = ev.target.closest('[data-ac
 
 
 /* ---------- Pekerja dari fail mesin tanpa akaun app (cth. sudah resign) ---------- */
+/* Nama dalam Timecard yang belum dipadankan → simpan terus sebagai pekerja (tanpa app) supaya wajib masuk laporan */
+function impAutoNew(){
+  if (LVL() < 3 || !IMP || !Array.isArray(IMPM)) return 0; let n = 0;
+  IMPM.filter(m => !m.e && m.tc && m.rows.some(r => IMP.rows.includes(r) && (r.days || []).length)).forEach(m => {
+    const full = String(m.name || m.key || '').trim().toUpperCase(); if (!full) return;
+    const pid = String(m.key || '').trim(), oid = m.gOid || m.tc.home || S.outletSel || S.outlets[0]?.id;
+    const first = Object.keys(m.tc.by || {}).sort()[0] || m.fp || days(IMP.P)[0], w = full.split(/\s+(?:BIN|BINTI|BT|A\/L|A\/P)\s+/)[0].split(/\s+/);
+    const e = {id: 'e' + Math.random().toString(16).slice(2, 10), full, sys: w.slice(0, 3).join(' '), pos: 'SERVICE CREW', machineId: pid && !pidDupKey(pid, null) ? pid : '', mname: m.name || '', ic: '', nat: 'Malaysia', foreign: false,
+      hist: [{from: '', outlet: oid}], active: true, status: 'Aktif', start: first, empType: 'Tetap', payType: 'Bulanan', basic: 0, allow: 0, kpiAllow: 0, lindung: 'Tidak', socsoType: 'Bencana pekerjaan & ilat', no: '', docs: {}, imported: TODAY, noApp: true, needInfo: true};
+    S.employees.push(e); m.e = e; m.rows.forEach(r => { r.e = e; r.pick = true; r.oid = oid; }); n++;
+    logAct(`tambah pekerja dari Timecard (tiada app): ${full}${pid ? ` (Person ID ${pid})` : ''} — lengkapkan maklumat`); });
+  if (n) toast(`${n} nama Timecard disimpan sebagai pekerja baharu — lengkapkan jawatan, kategori & bank di tab Pekerja`);
+  return n;
+}
 function impNewEmp(m){
   if (LVL() < 3) return toast('Peringkat pejabat sahaja');
   const g = m.gOid || (m.tc && m.tc.home) || '', nm = String(m.name || '').toUpperCase();
@@ -3445,7 +3518,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '69539b1dbe8f';
+const AP_BUILD = 'b47c8827a498';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
