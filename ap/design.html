@@ -1977,7 +1977,7 @@ function apBtns(okAct, noAct, id, extra = '', okLbl = 'Lulus'){
   return `<div class="apb">${extra}<button class="btn apno" data-act="${noAct}" data-id="${id}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg> Tolak</button><button class="btn apok" data-act="${okAct}" data-id="${id}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg> ${okLbl}</button></div>`;
 }
 function leaveRow(l, act){
-  const e = emp(l.emp), n = spanDays(l).length, img = l.img && S.imgs[l.img], ch = leaveChain(e), h = hrsSince(lvTs(l)), ent = entOf(e, l.type, lyOf(l.from)), oid = outletOn(e, l.from);
+  const e = emp(l.emp), n = spanDays(l).length, img = l.img || '', ch = leaveChain(e), h = hrsSince(lvTs(l)), ent = entOf(e, l.type, lyOf(l.from)), oid = outletOn(e, l.from);
   const steps = ch.map((s_, i) => { const x = (l.steps || [])[i]; const cls = x ? (x.ok ? 'done' : 'no') : l.status === 'pending' && i === (l.steps || []).length ? 'now' : 'todo';
     return `<div class="aps ${cls}"><span class="apd"></span><div><b>${STEPN[s_]}</b><small>${x ? `${x.ok ? 'Lulus' : 'Tolak'} · ${esc(x.by)}${x.esc ? ' (terus)' : ''}` : cls === 'now' ? `Menunggu${h > 1 ? ' ' + Math.floor(h) + ' jam' : ''}` : '—'}</small></div></div>`; }).join('');
   const due = l.type === 'MC' && !img && l.status === 'pending' ? (h > 48 ? '<span class="ap r">Sijil MC lewat 48 jam</span>' : `<span class="ap a">Sijil MC dalam ${Math.max(0, Math.ceil(48 - h))} jam</span>`) : '';

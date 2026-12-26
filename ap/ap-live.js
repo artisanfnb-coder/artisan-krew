@@ -57,7 +57,7 @@ async function apLoad(withImgs){
 let apImgMode = null;
 async function apLoadImgKeys(){
   try {
-    if (apImgMode !== 'full') { const r = await sb.rpc('ap_img_keys'); if (!r.error) { apImgMode = 'lazy'; const keep = S.imgs || {}; S.imgs = {}; (r.data || []).forEach(k => { const v = keep[k]; S.imgs[k] = v && v !== 'lazy' ? v : 'lazy'; }); return; } apImgMode = 'full'; }
+    if (apImgMode !== 'full') { const r = await sb.rpc('ap_img_keys'); if (!r.error) { apImgMode = 'lazy'; const keep = S.imgs || {}; S.imgs = {}; (r.data || []).forEach(k => { const v = keep[k]; S.imgs[k] = v && v !== 'lazy' ? v : 'lazy'; }); apRerender(); return; } apImgMode = 'full'; }
     const im = await sb.rpc('ap_get_imgs'); if (!im.error) { S.imgs = im.data || {}; Object.entries(S.imgs).forEach(([k, v]) => apImgSeen[k] = v); apRerender(); }
     if (typeof can === 'function' && (can('manage_staff') || LVL() >= 2)) for (const [k, v] of Object.entries(S.imgs || {})) { if (typeof v !== 'string' || v.length < 400000) continue; const sm = await apShrinkData(v); if (sm && sm.length < v.length * .7) { S.imgs[k] = sm; apSync(); await new Promise(r => setTimeout(r, 300)); } }
   } catch {}
