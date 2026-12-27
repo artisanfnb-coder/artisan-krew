@@ -7,7 +7,7 @@ const AP_ARR = ['employees','users','outlets','leaves','transfers','acting'];
 const AP_WHOLE = ['holidays','shifts','rates','items','cfg','company','dupOk','logoutAt'];
 const AP_KEYS = [...Object.keys(AP_OBJ), ...AP_ARR, ...AP_WHOLE, 'log'];
 const AP_UI = ['theme','period','outletSel','brush','rbrush','rosterMonth','gview','setTab','docTab','repTab','slipSel','myRP','myRM'];
-let apSnap = {}, apLogSeen = new WeakSet(), apImgSeen = {};
+let apSnap = {}, apWhole = {}, apLogSeen = new WeakSet(), apImgSeen = {}, apPend = 0, apGen = 0, apLastJ = '', apNeedLoad = false;
 
 function apBlank(){
   const b = seed();
@@ -21,14 +21,14 @@ const apJ = v => JSON.stringify(v ?? null);
 function apFlat(k, v){ const d = AP_OBJ[k], m = new Map(); const walk = (o, path, depth) => { if (depth === d) { if (path.length) m.set(JSON.stringify(path), apJ(o)); return; } if (!o || typeof o !== 'object' || Array.isArray(o)) { if (path.length) m.set(JSON.stringify(path), apJ(o)); return; } Object.entries(o).forEach(([kk, x]) => walk(x, [...path, kk], depth + 1)); }; walk(v || {}, [], 0); return m; }
 function apIdMap(a){ const m = new Map(); (a || []).forEach(x => x && x.id != null && m.set(String(x.id), apJ(x))); return m; }
 function apTake(){ // ambil gambaran semasa sebagai "sudah disegerak"
-  apSnap = {}; Object.keys(AP_OBJ).forEach(k => apSnap[k] = apFlat(k, S[k])); AP_ARR.forEach(k => apSnap[k] = apIdMap(S[k])); AP_WHOLE.forEach(k => apSnap[k] = apJ(S[k]));
+  apSnap = {}; apWhole = {}; Object.keys(AP_OBJ).forEach(k => { apSnap[k] = apFlat(k, S[k]); apWhole[k] = apJ(S[k]); }); AP_ARR.forEach(k => apSnap[k] = apIdMap(S[k])); AP_WHOLE.forEach(k => apSnap[k] = apJ(S[k]));
   apLogSeen = new WeakSet(); (S.log || []).forEach(x => apLogSeen.add(x)); apImgSeen = {}; Object.entries(S.imgs || {}).forEach(([k, v]) => apImgSeen[k] = v);
 }
-function apOp(fn, args){ apQ = apQ.then(async () => { const r = await sb.rpc(fn, args); if (r.error && Date.now() - apErrShown > 4000) { apErrShown = Date.now(); toast('Tidak disimpan ke pelayan: ' + r.error.message); } }).catch(() => {}); }
+function apOp(fn, args){ apPend++; apGen++; apQ = apQ.then(async () => { const r = await sb.rpc(fn, args); if (r.error) { apLastJ = ''; apNeedLoad = true; } if (r.error && Date.now() - apErrShown > 4000) { apErrShown = Date.now(); toast('Tidak disimpan ke pelayan: ' + r.error.message); } }).catch(() => {}).finally(() => { apPend--; }); }
 function apSync(){
   if (!AP_READY || !S.me) return;
   const staff = app() === 'staff', myE = me()?.emp;
-  for (const k of Object.keys(AP_OBJ)) { const cur = apFlat(k, S[k]), old = apSnap[k] || new Map();
+  for (const k of Object.keys(AP_OBJ)) { const w = apJ(S[k]); if (w === apWhole[k]) continue; apWhole[k] = w; const cur = apFlat(k, S[k]), old = apSnap[k] || new Map();
     if (!staff) { cur.forEach((j, p) => { if (old.get(p) !== j) apOp('ap_set', {p_key:k, p_path:JSON.parse(p), p_val:JSON.parse(j)}); }); old.forEach((j, p) => { if (!cur.has(p)) apOp('ap_set', {p_key:k, p_path:JSON.parse(p), p_val:null}); }); }
     apSnap[k] = cur; }
   for (const k of AP_ARR) { const cur = apIdMap(S[k]), old = apSnap[k] || new Map();
@@ -43,15 +43,27 @@ function apSave(){
   try { const ui = {}; AP_UI.forEach(k => { if (S[k] !== undefined) ui[k] = S[k]; }); localStorage.setItem('ap-ui', JSON.stringify(ui)); } catch {}
   apSync();
 }
-async function apLoad(withImgs){
-  const st = await sb.rpc('ap_get_state'); if (st.error) throw st.error;
+async function apLoad(withImgs, bg){
+  let st, g;
+  for (let i = 0; ; i++) {   // tunggu semua simpanan selesai dahulu — elak data lama menimpa perubahan terkini ("undo sendiri")
+    await apQ; g = apGen;
+    st = await sb.rpc('ap_get_state'); if (st.error) throw st.error;
+    if (g === apGen && !apPend) break;
+    if (i >= 5) return false;
+  }
+  const j = JSON.stringify(st.data || {}), rq = await sb.rpc('ap_list_requests'), rj = JSON.stringify(rq.error ? [] : (rq.data || []));
+  if (j + rj === apLastJ && !withImgs) return false;   // tiada perubahan — tak perlu bina semula skrin
+  if (g !== apGen || apPend || (bg && apBusy())) { apNeedLoad = true; return false; }   // pengguna sedang mengubah sesuatu — cuba lagi kemudian
+  apLastJ = j + rj;
+  if (typeof cacheReset === 'function') cacheReset();
   const b = seed(), d = st.data || {};
   AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes','sales'].includes(k) ? {} : b[k]); });
   S.company ||= {name:'', docs:{}};
-  const rq = await sb.rpc('ap_list_requests'); S.regs = rq.error ? [] : (rq.data || []);
-  apTake(); if (apCheckKick()) return;
+  S.regs = rq.error ? [] : (rq.data || []);
+  apTake(); if (apCheckKick()) return true;
   if (withImgs) apLoadImgKeys();
   if (migrateStations()) apSync();
+  return true;
 }
 /* Gambar dimuat ikut keperluan — senarai kunci sahaja semasa login, data bila dibuka */
 let apImgMode = null;
@@ -77,9 +89,17 @@ setInterval(() => { if (apDefer && !apBusy()) { apDefer = false; apRerender(); }
 function apSubscribe(){
   let t = null, imgs = false;
   apSub = sb.channel('ap-ping').on('postgres_changes', {event:'*', schema:'public', table:'ap_ping'}, p => { if (p.new?.key === 'imgs') imgs = true; clearTimeout(t);
-    t = setTimeout(async () => { const wi = imgs; imgs = false; try { await apLoad(wi); apRerender(); } catch {} }, 700); }).subscribe();
+    t = setTimeout(() => { if (imgs) apNeedImgs = true; imgs = false; apBgLoad(); }, 700); }).subscribe();
 }
-setInterval(async () => { if (AP_READY && document.visibilityState === 'visible' && !apBusy()) { try { await apLoad(false); apRerender(); } catch {} } }, 60000);
+let apNeedImgs = false, apLoading = false;
+async function apBgLoad(){
+  if (!AP_READY) return;
+  if (apBusy() || apLoading) { apNeedLoad = true; return; }
+  apNeedLoad = false; apLoading = true; const wi = apNeedImgs; apNeedImgs = false;
+  try { if (await apLoad(wi, true) && !apBusy()) apRerender(); else if (apBusy()) apDefer = true; } catch {} finally { apLoading = false; }
+}
+setInterval(() => { if (apNeedLoad && !apBusy()) apBgLoad(); }, 1000);
+setInterval(() => { if (AP_READY && document.visibilityState === 'visible') apBgLoad(); }, 60000);
 /* Sesi kekal sehingga pengguna log keluar sendiri — ralat rangkaian / token tamat tidak menyebabkan log keluar */
 const apAuthGone = e => !!e && /refresh.?token|invalid.?grant|session.?(not.?found|missing|expired)|user.?not.?found/i.test(String(e.message || e.code || e));
 let AP_SIGNIN = '';

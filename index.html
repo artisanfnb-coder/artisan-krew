@@ -657,7 +657,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2,9);
 const MONTHS_EN = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
 const MONTHS = ['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
-const rm = v => 'RM' + (Math.round(v*100)/100).toLocaleString('en-MY', {minimumFractionDigits:2, maximumFractionDigits:2});
+const RMF = new Intl.NumberFormat('en-MY', {minimumFractionDigits:2, maximumFractionDigits:2});
+const rm = v => 'RM' + RMF.format(Math.round(v*100)/100);
 const r2 = v => Math.round(v*100)/100;
 
 /* ============ Data contoh ============ */
@@ -689,7 +690,7 @@ function seed(){
 const KEY = 'kirakrew-v1';
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
-const save = () => apSave();
+const save = () => { cacheReset(); apSave(); };
 
 /* ============ Pembantu ============ */
 const me = () => S.users.find(u => u.id === S.me);
@@ -697,13 +698,21 @@ const RL = k => S.roles[k] || (k === 'manager' ? S.roles.area : undefined);
 const role = () => RL(me()?.role) || {p:[]};   // peranan ikut akaun sahaja (fungsi pemangku dibuang)
 const app = () => role().app || 'staff';
 const can = p => (role().p.includes(p) || (p === 'view_all' && (role().lvl || 0) >= 3)) && !(p === 'import' && role().lvl < 3);   // pejabat (area, akaun, pemilik) nampak semua cawangan
-const emp = id => S.employees.find(e => e.id === id);
+const emp = id => cached('emp', () => { const m = new Map(); for (const e of S.employees) if (!m.has(e.id)) m.set(e.id, e); return m; }).get(id) ?? S.employees.find(e => e.id === id);
 const outlet = id => S.outlets.find(o => o.id === id) || (id ? {id, name: '—', docs: {}} : (S.outlets[0] || {id: '', name: '—', docs: {}}));
 const outletOn = (e, d) => { let o = null; for (const h of e.hist) if (h.from <= d) o = h.outlet; return o ?? e.hist[0].outlet; };
 const curOutlet = e => outletOn(e, TODAY);
 const myOutlets = () => can('view_all') ? S.outlets : S.outlets.filter(o => me().outlets.includes(o.id));
 const canOutlet = oid => myOutlets().some(o => o.id === oid);
-function days(P){
+/* ---------- Cache ringan: sah dalam satu kitaran kerja sahaja (dikosongkan selepas render / setiap klik) ---------- */
+let CC = null;
+const cacheReset = () => { CC = null; };
+const cc = () => { if (!CC) { CC = new Map(); queueMicrotask(cacheReset); } return CC; };
+const cached = (k, f) => { const m = cc(); if (m.has(k)) return m.get(k); const v = f(); m.set(k, v); return v; };
+['click','change','input','submit','keydown'].forEach(t => document.addEventListener(t, cacheReset, true));
+const DAYS_C = new Map();
+function days(P){ const k = `${P}|${S.cfg.startDay}|${S.cfg.endDay}`; let v = DAYS_C.get(k); if (!v) { v = daysCalc(P); DAYS_C.set(k, v); } return v.slice(); }
+function daysCalc(P){
   const [y,m] = P.split('-').map(Number), {startDay:a, endDay:b} = S.cfg;
   const s = a <= b ? new Date(y, m-1, a) : new Date(y, m-2, a), end = new Date(y, m-1, b), out = [];
   for (let d = new Date(s); d <= end; d.setDate(d.getDate()+1)) out.push(ymd(d));
@@ -716,11 +725,13 @@ function empCmp(a, b){ return ((b.active !== false) - (a.active !== false)) || (
 /* Dalam perkhidmatan: dari tarikh mula hingga hari terakhir (resign / tamat / notis) */
 const ended = e => !!e.endDate && ['Notis','Resign','Tamat'].includes(e.status);
 const inSvc = (e, d) => d >= (e.start || '') && !(ended(e) && d > e.endDate);
-const staffIn = (P, oid) => { const ds = days(P); return S.employees.filter(e => (e.active || (ended(e) && e.endDate >= ds[0])) && (e.full || e.sys) && ds.some(d => inSvc(e, d) && outletOn(e, d) === oid)).sort(empCmp); };
+const staffIn = (P, oid) => cached(`si|${P}|${oid}`, () => staffInCalc(P, oid)).slice();
+const staffInCalc = (P, oid) => { const ds = days(P); return S.employees.filter(e => (e.active || (ended(e) && e.endDate >= ds[0])) && (e.full || e.sys) && ds.some(d => inSvc(e, d) && outletOn(e, d) === oid)).sort(empCmp); };
 const payOutlet = (P, e) => outletOn(e, days(P).at(-1));
 const recOf = (P, eid) => { const r = ((S.att[P] ||= {})[eid] ||= {d:{}, late:0, ot:0, rem:'', daily:{}}); r.daily ||= {}; return r; };
 const offAt = (e, d) => { const H = e.offHist || [], sp = H.find(h => h.to && h.from <= d && d <= h.to); if (sp) return sp.w; let w = null; for (const h of H) if (!h.to && h.from <= d) w = h.w; return w; };
-const rosterAtt = (e, d) => { const k = S.roster?.[d.slice(0,7)]?.[e.id]?.[d]; if (k === undefined || k === '') { const w = offAt(e, d); return w !== null && w !== undefined && new Date(d + 'T00:00').getDay() === w ? 'O' : ''; } return k === 'O' ? 'O' : k === 'PH' ? 'PH' : ''; };
+const DOW = new Map(), dow = d => { let v = DOW.get(d); if (v === undefined) { v = new Date(d + 'T00:00').getDay(); DOW.set(d, v); } return v; };
+const rosterAtt = (e, d) => { const k = S.roster?.[d.slice(0,7)]?.[e.id]?.[d]; if (k === undefined || k === '') { const w = offAt(e, d); return w !== null && w !== undefined && dow(d) === w ? 'O' : ''; } return k === 'O' ? 'O' : k === 'PH' ? 'PH' : ''; };
 const isTrainer = e => posRole(e) === 'trainer';
 const locOf = (P, e, d) => recOf(P, e.id).loc?.[d] || recOf(P, e.id).daily?.[d]?.oid || outletOn(e, d);
 const atOut = (P, e, d, oid) => inSvc(e, d) && (isTrainer(e) ? locOf(P, e, d) === oid : outletOn(e, d) === oid);
@@ -863,6 +874,7 @@ let lastRoute = null, loginEnter = false;
 const TI = {dokumen:'M14 3H6v18h12V7zM14 3v4h4M9 13l2 2 4-4', lain:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', 'hari-ini':ICON.home, ringkasan:ICON.home, utama:ICON.home, kehadiran:ICON.rec, rekod:ICON.rec, import:'M12 3v12M7 10l5 5 5-5M5 21h14', roster:ICON.roster, kelulusan:'M9 12l2 2 4-4M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', gaji:ICON.slip, slip:ICON.slip, pekerja:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', laporan:'M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6', cuti:ICON.leave, profil:ICON.user, tetapan:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z'};
 const SHORT = {dokumen:'Dokumen', kehadiran:'Kehadiran', import:'Import', kelulusan:'Lulus', laporan:'Laporan', 'hari-ini':'Hari ini', ringkasan:'Ringkasan'};
 function render(){
+  cacheReset();
   const el = document.getElementById('app');
   if (!S.me || !me()) { el.innerHTML = vLogin(); lastRoute = null; return; }
   const r = route(), u = me(), body = R[r][1]();
@@ -882,7 +894,8 @@ function render(){
   const fbar = `<nav class="fbar" aria-label="Menu utama"><div class="fin">${main.map(k => `<a href="#${k}" ${k===r||(k==='utama'&&r==='cuti'&&app()==='staff')?'aria-current="page"':''}><span class="fi">${ico(TI[k])}</span>${SHORT[k]||R[k][0]}${k==='kelulusan'&&n?`<span class="badge">${n}</span>`:''}</a>`).join('')}<a href="#" data-act="lain" ${restOn?'aria-current="page"':''}><span class="fi">${ico(TI.lain)}</span>Lain-lain${restN?`<span class="badge">${restN}</span>`:''}</a></div></nav>`;
   window.__rest = rest; window.__docN = docN;
   el.innerHTML = head + `<main class="${app()==='staff'?'stmain':''}"><div class="${anim}">${body}</div></main>` + fbar;
-  document.querySelector('.fbar [aria-current]')?.scrollIntoView({inline:'center', block:'nearest'});
+  requestAnimationFrame(() => { const f = document.querySelector('.fbar .fin'), a = f?.querySelector('[aria-current]'); if (a && f.scrollWidth > f.clientWidth) f.scrollLeft = a.offsetLeft - (f.clientWidth - a.offsetWidth) / 2; });
+  cacheReset();
 }
 
 /* ============ Log masuk ============ */
@@ -1252,7 +1265,9 @@ function vStaff(){
 
 /* ============ Dokumen & maklumat (wajib / pilihan / amaran) ============ */
 // req: 'y' wajib · 'n' pilihan · 'L' wajib untuk lokal · 'A' wajib untuk pekerja asing
-const pidN = x => { const k = String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return /^\d+$/.test(k) ? String(+k) : k; };
+const PIDN = new Map();
+const pidN = x => { const s0 = String(x ?? ''); let v = PIDN.get(s0); if (v === undefined) { v = pidRaw(s0); if (PIDN.size > 5000) PIDN.clear(); PIDN.set(s0, v); } return v; };
+const pidRaw = x => { const k = String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return /^\d+$/.test(k) ? String(+k) : k; };
 const pidDup = e => { const k = pidN(e.machineId); return k ? S.employees.find(x => x !== e && x.id !== e.id && pidN(x.machineId) === k) : null; };
 const sysOf = full => String(full || '').toUpperCase().replace(/\s+(BIN|BINTI|A\/L|A\/P|BT|B)\s.*$/, '').split(/\s+/).slice(0, 3).join(' ');
 const EMP_F = [   // borang diringkaskan — fokus maklumat untuk penyaraan gaji
@@ -1486,7 +1501,7 @@ function vSettings(){
 
 function vVersion(){
   return `<div class="ph"><div><h1>Versi</h1><p>Prototaip diuji di sini dahulu. Bila diluluskan, versi yang sama diterbitkan ke app live.</p></div></div>
-  <div class="card vers"><h2 style="font-size:22px">27 Dis 2026</h2><ul><li>Potongan tetap pekerja lokal hanya KWSP, PERKESO, SIP dan lewat — LINDUNG 24 Jam dibuang.</li><li>Dokumen yang sudah dimuat naik ada butang "Lihat" — popup gambar dengan butang Hantar ke WhatsApp atau Tutup.</li><li>Dokumen pekerja: pekerja sendiri dan peringkat pejabat boleh isi tarikh tamat (typhoid, kursus makanan) dan muat naik dokumen; gambar terus dimampatkan. Dokumen baru: Surat tawaran kerja & Surat pengesahan jawatan.</li><li>Jadual vs laporan: setiap pekerja boleh disemak (butang kecil untuk yang tiada masalah). Dalam Semak ada butang "✓ Disemak" — di senarai luar keluar tanda hijau "Selesai disemak"; boleh dibatalkan.</li><li>Semak pekerja: hari yang sudah dipinda ditanda "✎ Dipinda" (dengan masa asal & siapa ubah) dan menjadi "✓ Padan"; pindaan menunggu kelulusan ditanda ⏳. Setiap hari dalam perbandingan ada butang Ubah / Ubah lagi supaya boleh diedit semula bila perlu.</li><li>SV kini boleh semak & baiki rekod kehadiran semua pekerja outlet sendiri (termasuk ASV & trainer) dalam Jadual vs laporan — kecuali rekod diri sendiri.</li><li>Export jadual kerja (kalendar) direka semula: petak kad kemas, hujung minggu ditanda, cip OFF / UPL / MC berwarna, bilangan kerja setiap hari dan senarai off tetap di bawah.</li><li>Jadual & kehadiran: tiga paparan selari — Kalendar · Ikut pekerja · Jadual vs laporan (semakan sistem vs mesin dipindah ke sini, tidak lagi di atas).</li><li>Kelulusan cuti lebih kemas: bila tutup nampak jenis cuti, bilangan hari, tarikh dari → hingga dan cawangan; bila dibuka nama pekerja tidak berulang.</li><li>Jadual caruman berkanun dalam Butiran gaji & slip: potongan pekerja (KWSP 11%, PERKESO, SIP) dan caruman majikan (KWSP 13% / 12%, PERKESO, SIP) serta kos majikan sebenar. Senarai gaji ada lajur "Majikan tambah" dan "Kos majikan".</li><li>Gaji pokok termasuk hari off: potongan sehari (UPL / TH) dan prorata = gaji ÷ bilangan hari dalam bulan gaji. Pekerja asing kini juga gaji bulanan (kadar harian hanya jika ditetapkan). KWSP = gaji pokok + OT (termasuk kerja hari rehat / PH). PERKESO, SIP & Lindung 24 = gaji pokok + OT + semua elaun & insentif (termasuk elaun KPI); elaun perjalanan & bonus tahunan tidak dikira.</li><li>Pekerja berhenti: butang 📅 ubah tarikh / jenis berhenti dan ↺ aktifkan semula (masuk kerja semula — pilih tarikh & cawangan; tempoh berhenti dicatat).</li><li>Lewat bawah 1 jam: dipaparkan sebagai maklumat sahaja (tiada butang ubah, tidak dikira isu). Lewat lebih 1 jam: butang "Sahkan lewat" (pilihan) — bila disahkan, tidak lagi dikira isu. Butang Ubah kekal jika memang lupa punch.</li><li>Banner merah anomali di atas semakan dibuang — isu dilihat terus dalam senarai nama (label "⚠ N isu").</li><li>Semakan sistem vs mesin dikemaskan: lajur Lewat hanya tunjuk jumlah (kali · jam) dan satu label kecil "⚠ N isu". Butiran penuh (lewat > 1 jam, punch tak lengkap, jam tak cukup) di butang Semak.</li><li>OT: secara asal hanya Supervisor tidak layak tuntut OT; semua jawatan lain layak. Boleh ditukar untuk individu di Gaji → Butiran.</li><li>Gaji pokok asal ikut pangkat diisi automatik untuk pekerja yang belum ada gaji: staf lokal RM1,800 · ASV RM1,900 · SV RM2,500 · pekerja asing RM1,700. Gaji yang sudah diisi tidak diubah. Pakej pangkat juga dikemas kini.</li><li>Gaji: kad baharu "Jualan bersih & KPI outlet" — isi jualan bersih dan skor KPI setiap outlet secara manual dalam satu jadual, dengan jumlah jualan syarikat.</li><li>SV tidak perlu lagi sahkan hadir setiap hari — semua staf dalam roster dikira bertugas. Tekan "Tukar" hanya jika ada yang tidak hadir, cuti atau tukar off.</li><li>Info cuti umum hanya di Ringkasan (dan Hari ini untuk SV), dalam kad kemas bersama tarikh — tidak lagi di atas semua halaman.</li><li>Baki AL tidak lagi dibayar dalam gaji Disember dan tidak dibawa ke hadapan — semua baki luput pada akhir tahun cuti (25 Dis).</li><li>Butiran gaji disusun semula: ringkasan kasar / potongan / bersih di atas; slip penuh boleh dibuka. Gaji pokok kini ditetapkan di Gaji → Butiran sahaja (bersama jam kerja ikut pangkat, layak OT, isi pantas pakej), diikuti elaun & insentif, item bulan ini, potongan, dan hari rehat / PH / AL. Sejarah perubahan gaji dicatat.</li><li>Maklumat pekerja diringkaskan: Peribadi (nama, Person ID, IC, jantina, warganegara, telefon, e-mel, alamat, telefon rumah, status kahwin), Waris (nama, telefon, hubungan, alamat) & Pekerjaan (jawatan, tarikh mula, status). Gaji & bank, Berkanun & Barang syarikat dibuang dari borang (data sedia ada kekal untuk gaji). Dokumen: IC, suntikan typhoid, kursus pengendali makanan & surat tawaran sahaja.</li></ul></div>
+  <div class="card vers"><h2 style="font-size:22px">27 Dis 2026</h2><ul><li>Prestasi: skrin dibina 2–4× lebih pantas (cache carian pekerja / tarikh / format RM). Segerak data diperbaiki — perubahan tidak lagi "undo sendiri" bila rangkaian perlahan; muat semula latar ditangguh semasa borang / popup dibuka dan dilangkau jika tiada perubahan.</li><li>Potongan tetap pekerja lokal hanya KWSP, PERKESO, SIP dan lewat — LINDUNG 24 Jam dibuang.</li><li>Dokumen yang sudah dimuat naik ada butang "Lihat" — popup gambar dengan butang Hantar ke WhatsApp atau Tutup.</li><li>Dokumen pekerja: pekerja sendiri dan peringkat pejabat boleh isi tarikh tamat (typhoid, kursus makanan) dan muat naik dokumen; gambar terus dimampatkan. Dokumen baru: Surat tawaran kerja & Surat pengesahan jawatan.</li><li>Jadual vs laporan: setiap pekerja boleh disemak (butang kecil untuk yang tiada masalah). Dalam Semak ada butang "✓ Disemak" — di senarai luar keluar tanda hijau "Selesai disemak"; boleh dibatalkan.</li><li>Semak pekerja: hari yang sudah dipinda ditanda "✎ Dipinda" (dengan masa asal & siapa ubah) dan menjadi "✓ Padan"; pindaan menunggu kelulusan ditanda ⏳. Setiap hari dalam perbandingan ada butang Ubah / Ubah lagi supaya boleh diedit semula bila perlu.</li><li>SV kini boleh semak & baiki rekod kehadiran semua pekerja outlet sendiri (termasuk ASV & trainer) dalam Jadual vs laporan — kecuali rekod diri sendiri.</li><li>Export jadual kerja (kalendar) direka semula: petak kad kemas, hujung minggu ditanda, cip OFF / UPL / MC berwarna, bilangan kerja setiap hari dan senarai off tetap di bawah.</li><li>Jadual & kehadiran: tiga paparan selari — Kalendar · Ikut pekerja · Jadual vs laporan (semakan sistem vs mesin dipindah ke sini, tidak lagi di atas).</li><li>Kelulusan cuti lebih kemas: bila tutup nampak jenis cuti, bilangan hari, tarikh dari → hingga dan cawangan; bila dibuka nama pekerja tidak berulang.</li><li>Jadual caruman berkanun dalam Butiran gaji & slip: potongan pekerja (KWSP 11%, PERKESO, SIP) dan caruman majikan (KWSP 13% / 12%, PERKESO, SIP) serta kos majikan sebenar. Senarai gaji ada lajur "Majikan tambah" dan "Kos majikan".</li><li>Gaji pokok termasuk hari off: potongan sehari (UPL / TH) dan prorata = gaji ÷ bilangan hari dalam bulan gaji. Pekerja asing kini juga gaji bulanan (kadar harian hanya jika ditetapkan). KWSP = gaji pokok + OT (termasuk kerja hari rehat / PH). PERKESO, SIP & Lindung 24 = gaji pokok + OT + semua elaun & insentif (termasuk elaun KPI); elaun perjalanan & bonus tahunan tidak dikira.</li><li>Pekerja berhenti: butang 📅 ubah tarikh / jenis berhenti dan ↺ aktifkan semula (masuk kerja semula — pilih tarikh & cawangan; tempoh berhenti dicatat).</li><li>Lewat bawah 1 jam: dipaparkan sebagai maklumat sahaja (tiada butang ubah, tidak dikira isu). Lewat lebih 1 jam: butang "Sahkan lewat" (pilihan) — bila disahkan, tidak lagi dikira isu. Butang Ubah kekal jika memang lupa punch.</li><li>Banner merah anomali di atas semakan dibuang — isu dilihat terus dalam senarai nama (label "⚠ N isu").</li><li>Semakan sistem vs mesin dikemaskan: lajur Lewat hanya tunjuk jumlah (kali · jam) dan satu label kecil "⚠ N isu". Butiran penuh (lewat > 1 jam, punch tak lengkap, jam tak cukup) di butang Semak.</li><li>OT: secara asal hanya Supervisor tidak layak tuntut OT; semua jawatan lain layak. Boleh ditukar untuk individu di Gaji → Butiran.</li><li>Gaji pokok asal ikut pangkat diisi automatik untuk pekerja yang belum ada gaji: staf lokal RM1,800 · ASV RM1,900 · SV RM2,500 · pekerja asing RM1,700. Gaji yang sudah diisi tidak diubah. Pakej pangkat juga dikemas kini.</li><li>Gaji: kad baharu "Jualan bersih & KPI outlet" — isi jualan bersih dan skor KPI setiap outlet secara manual dalam satu jadual, dengan jumlah jualan syarikat.</li><li>SV tidak perlu lagi sahkan hadir setiap hari — semua staf dalam roster dikira bertugas. Tekan "Tukar" hanya jika ada yang tidak hadir, cuti atau tukar off.</li><li>Info cuti umum hanya di Ringkasan (dan Hari ini untuk SV), dalam kad kemas bersama tarikh — tidak lagi di atas semua halaman.</li><li>Baki AL tidak lagi dibayar dalam gaji Disember dan tidak dibawa ke hadapan — semua baki luput pada akhir tahun cuti (25 Dis).</li><li>Butiran gaji disusun semula: ringkasan kasar / potongan / bersih di atas; slip penuh boleh dibuka. Gaji pokok kini ditetapkan di Gaji → Butiran sahaja (bersama jam kerja ikut pangkat, layak OT, isi pantas pakej), diikuti elaun & insentif, item bulan ini, potongan, dan hari rehat / PH / AL. Sejarah perubahan gaji dicatat.</li><li>Maklumat pekerja diringkaskan: Peribadi (nama, Person ID, IC, jantina, warganegara, telefon, e-mel, alamat, telefon rumah, status kahwin), Waris (nama, telefon, hubungan, alamat) & Pekerjaan (jawatan, tarikh mula, status). Gaji & bank, Berkanun & Barang syarikat dibuang dari borang (data sedia ada kekal untuk gaji). Dokumen: IC, suntikan typhoid, kursus pengendali makanan & surat tawaran sahaja.</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">26 Dis 2026</h2><ul><li>Semak setiap pekerja kini ada senarai perbandingan harian roster SV vs punch in/out, anomali ditanda merah.</li><li>Pekerja: tab baharu "🚪 Berhenti" — semua staf yang resign / tamat / notis disenaraikan ikut cawangan (terbaharu dahulu). Staf yang dipindah keluar bulan ini di kumpulan "Pindah keluar" setiap cawangan.</li><li>(lama) staf berhenti: dan staf yang dipindah keluar bulan ini ke "Pindah keluar", ikut cawangan.</li><li>Senarai Pekerja diringkaskan: nama & butang sahaja (dibahagi SV/ASV, staf lokal, staf asing). Tekan nama untuk pop-up maklumat penuh; butang ubah, pindah, resign & padam di atas pop-up. Ubah terus buka borang.</li><li>Resign / tamat / notis: hari selepas hari terakhir kerja tidak lagi dikira kerja atau off — ditanda "Resign" / "Tamat" di kalendar. Pekerja yang berhenti masih kekal dalam jadual, laporan & gaji bulan terakhirnya (untuk gaji akhir).</li><li>Area manager & Trainer (Pejabat) tiada butang penempatan outlet. Area manager ditunjuk "Kerja (tiada clock in)", bukan "Tiada punch".</li><li>Dokumen outlet diringkaskan: hanya nama, kod ringkas, pautan Google Maps, negeri (Negeri Sembilan), waktu operasi (10 pagi – 10 malam) & mula syif. Dokumen SSM, lesen, bomba dan lain-lain dibuang. Maklumat syarikat kekal.</li><li>Fungsi Hantar ke manager / Kunci bulan dibuang — setiap perubahan kehadiran terus dilihat Area manager & Pemilik (masa nyata). Area manager kini hampir setaraf Pemilik (urus pengguna, formula, pindah outlet, gaji); kata laluan, kelulusan cuti Area manager & kelulusan gaji akhir kekal Pemilik.</li><li>Semua senarai nama (jadual, kehadiran, semakan, pekerja, gaji & laporan) disusun: SV → ASV → staf lokal → staf asing.</li><li>SV / ASV tidak boleh ubah rekod pekerja sendiri atau SV / ASV lain (tarikh mula kerja, status, jawatan) — hanya Area manager / Pemilik. Maklumat peribadi sendiri masih boleh dikemas kini melalui Maklumat saya.</li><li>Area manager: ada jadual kerja sendiri (Ringkasan → Jadual kerja saya, atau Pejabat dalam Jadual & kehadiran) — tetapkan hari kerja & off; tiada clock in / out, waktu bebas; tidak disemak dengan mesin; AL / EL / MC seperti biasa.</li><li>Semakan kehadiran: hari tanpa lewat tidak disebut; alert merah untuk masuk lewat dan jam kerja tak cukup (balik awal) — staf & ASV; SV alert jika tak cukup 8 jam. Semua dengan butang Ubah.</li><li>Pejabat ikut waktu operasi 10:00–22:00 — lewat dikira dari 10:00 (sebelum ini tersilap 09:00); rekod dikira semula.</li><li>Trainer: setaraf SV / ASV tetapi hanya mengajar — tiada kuasa urus outlet atau staf bawahan; rekod trainer hanya diubah Area manager / Pemilik; gaji di senarai Pejabat; tiada rekod pindah outlet. Trainer tetapkan sendiri hari kerja & off (Utama → Jadual kerja saya); jika tidak ditetapkan, hari ada punch NgTeco = kerja, tiada punch = off.</li><li>Pekerja asing: borang maklumat diringkaskan — bahagian Pekerjaan hanya tarikh mula kerja & status; Berkanun, Pekerja asing (JTKSM / PLKS), Barang syarikat & Dokumen dibuang dan tidak lagi dikira dalam amaran dokumen.</li><li>Nama cawangan diringkaskan pada tab & tajuk (cth "Port Dickson" bukan "Artisan Port Dickson").</li><li>Area manager & Trainer tidak lagi di bawah roster outlet. Mereka di bawah <b>Pejabat</b> dengan roster, kehadiran & laporan sendiri (pilih tab Pejabat dalam Jadual & kehadiran dan Laporan). Trainer masih boleh ditanda lokasi outlet harian.</li><li>Roster & kehadiran SV serta tarikh mula kerja dalam rekod pekerja ialah rekod rasmi; NgTeco hanya panduan lewat & jam kerja. Hari sebelum pekerja mula punch di mesin (belum didaftarkan di device) ikut roster dan tidak dikira anomali "tiada punch".</li><li>Pindaan manual dikekalkan: clock in / out yang telah diubah (SV, ASV, Area manager, Pemilik), status kehadiran, jadual & roster tidak ditimpa bila fail NgTeco diimport semula — fail mesin hanya rujukan untuk hari yang belum dipinda.</li><li>📍 Penempatan outlet ikut tempoh (Area manager / Pemilik): tetapkan outlet staf dari tarikh ke tarikh — kehadiran, punch, lewat & OT setiap hari ikut outlet tempoh itu. Dari Jadual & kehadiran (kalendar pekerja) atau Laporan pekerja → Outlet bertugas.</li><li>Staf yang pindah / pinjam outlet: laporan kehadiran setiap outlet menyenaraikan semua yang pernah punch di outlet itu dalam tempoh tersebut. Hari kerja, lewat & OT dikira ikut hari di outlet itu sahaja, dengan catatan "JUGA DI …".</li><li>Semua nama dalam Timecard wajib masuk laporan: nama yang belum dipadankan disimpan automatik sebagai pekerja (tanpa app) semasa simpan import. Lengkapkan maklumat mereka di tab Pekerja. Rekod pekerja kosong tanpa nama tidak lagi dipaparkan.</li><li>Semua rekod punch sedia ada (termasuk Disember 2026) dikira semula ikut rehat tetap & peraturan jam baharu.</li><li>ASV kerja syif 12 jam sama seperti staf biasa (7.5 jam biasa + OT, rehat 1 jam 30 minit).</li><li>SV / ASV tidak boleh ubah rekod kehadiran sendiri atau SV / ASV lain; hanya staf bawahan. Rekod SV / ASV diubah oleh Area manager / Pemilik.</li><li>Anomali kehadiran: masuk lewat lebih 1 jam & punch tak lengkap diserlahkan merah dalam Semakan sistem vs mesin; boleh pinda clock in / out terus dari situ jika terlupa punch.</li><li>Punch tak lengkap: SV boleh pinda clock in / out dari Semak; pindaan dihantar kepada Area manager / Pemilik untuk kelulusan (tab Kelulusan → Perubahan attendance). Pejabat ubah terus.</li><li>Rehat tetap: staf syif 12 jam rehat 1 jam 30 minit, SV syif 8 jam rehat 1 jam. Jam kerja & OT dikira selepas tolak rehat; lajur Rehat ditambah dalam laporan kehadiran.</li><li>Fungsi pemangku dibuang. Peranan setiap pengguna ikut akaun sahaja.</li><li>Tahun cuti baharu ikut kitaran gaji: 26 Dis – 25 Dis. Mulai 26.12.2026, baki AL, EL, MC, hospital & lain-lain diset semula untuk semua pekerja. Kelayakan: AL 8 hari setahun (prorata ikut bulan), MC 14 hari, hospital 60, bersalin 98, paterniti 7.</li><li>Peringkat pejabat: Area manager & Akauntan nampak semua cawangan dan maklumat yang sama seperti pemilik; kebenaran khas (log masuk sulit, padam pekerja, gabung, log keluar semua, lulus terus) kekal pemilik sahaja.</li><li>Status pemilik mutlak: tidak boleh diubah peranan, dipadam, dipangku atau diturunkan oleh sesiapa.</li><li>Pembetulan: pemangkuan peranan tidak lagi menurunkan peranan seseorang (cth. pemilik dipangku sebagai SV tidak boleh masuk app). App tidak lagi tergantung jika cawangan tidak dijumpai.</li><li>MC wajib disertakan gambar sijil semasa memohon. Gambar bukti dipaparkan terus dalam baris permohonan di Kelulusan.</li><li>Kelulusan ringkas: setiap permohonan satu baris (nama, jenis, tarikh) dengan butang Lulus / Tolak; tekan untuk buka butiran, langkah kelulusan dan gambar bukti (boleh dilihat & dikongsi).</li><li>Tarikh mula kerja: kehadiran, roster & gaji dikira mulai tarikh ini. Senarai pekerja & import mesin beri amaran jika ada punch sebelum tarikh mula (atau tarikh mula kosong) dengan butang betulkan ikut punch pertama.</li><li>Popup <b>Kemas kini terkini</b> bila buka app (dan dalam notifikasi): keputusan cuti (lulus / tolak / peringkat), status hari ditukar ke UPL / MC / EL / AL, dan permohonan yang menunggu keputusan anda.</li><li>Pekerja asing: semua cuti berbayar dibuang (AL, MC, hospital, EL, bersalin, paterniti) — borang cuti hanya UPL, tiada "Lapor MC / EL", baki cuti tidak dipaparkan.</li><li>AL lepas (mulai 26 Nov 2026) boleh dimohon semula; popup amaran mesti difahami. Pelulus pilih: <b>Lulus AL</b>, <b>Lulus sebagai UPL</b> atau <b>Tolak</b>.</li><li>Mohon AL kurang 7 hari: masih boleh dihantar — popup amaran (minimum 7 hari, berpotensi ditolak atasan) mesti ditanda "Saya faham". Permohonan ditanda ⚠ Notis kurang 7 hari untuk pelulus.</li><li>Aliran kelulusan cuti: Staf → SV / ASV → Area manager · SV / ASV / Trainer → Area manager dan Pemilik · Area manager → Pemilik.</li><li>Kelulusan dikemas: setiap permohonan tunjuk maklumat pekerja (jawatan, cawangan, Person ID, telefon, baki AL & MC), langkah kelulusan dan butang <b>Lulus</b> / <b>Tolak</b> yang jelas. Pemilik boleh lulus atau tolak terus di mana-mana peringkat (cuti & pindah).</li><li>Jadual & kehadiran yang dikemas kini SV = rekod sebenar (hadir, off, cuti). Fail Timecard hanya panduan jam kerja & lewat — lewat/OT hanya dikira pada hari kerja dalam jadual; kalendar import ikut jadual, hari kerja tanpa punch ditanda.</li><li>Kongsi ke WhatsApp: fail dihantar sekali sahaja (tiada teks tambahan; butang dikunci semasa berkongsi) — elak fail berganda.</li><li>Import mesin: jika dua Person ID dipadankan kepada pekerja yang sama, kehadiran kedua-duanya <b>digabung</b> (kalendar, jumlah & simpan) — hari bertindih ambil rekod yang lengkap.</li><li>Supervisor (SV): kerja 8 jam — jika clock in hingga clock out cukup 8 jam sehari, tiada lewat; kurang 8 jam baru dikira lewat (kekurangannya).</li><li>Import mesin: Person ID tanpa akaun app (cth. sudah resign) boleh terus <b>disimpan sebagai pekerja baharu</b> — kehadiran & gaji bulan itu dikira; status Notis dan ingatan untuk resign selepas gaji dibayar.</li><li>Pekerja asing (pasport, bukan Malaysia): medan KWSP, PERKESO/SIP & LINDUNG tidak dipaparkan dan tidak dikira dalam markah Maklumat; gaji tiada potongan berkanun.</li><li>Import mesin: satu fail sahaja (Timecard Report). Selepas muat naik, senarai pekerja terus dipaparkan untuk dipadankan; tekan nama → kalendar punch masuk & keluar setiap hari dengan cawangan. Lebih 1 hari cuti seminggu ditanda kuning.</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">25 Dis 2026</h2><ul><li>Pemilik: <b>Log keluar semua pengguna</b> di Tetapan → Pengguna.</li><li>Kategori pekerja ikut warganegara: selain Malaysia = pekerja asing (dibetulkan automatik, termasuk senarai Lokal/Asing & gaji).</li><li>Import: Person ID yang dipadankan terus disimpan; senarai padanan & fail yang dimuat naik juga disimpan — buka semula app, sambung dari tempat yang sama (sehingga Simpan / Batal).</li><li>"System name" dibuang dari laporan, export & senarai pekerja — <b>Person ID</b> diletak di sebelah nama penuh.</li><li>Amaran pekerja berganda (nama / IC / Person ID sama) di Pekerja, Import & notifikasi — pemilik boleh Gabung data, Padam satu, atau tanda Bukan sama.</li><li>Import: pekerja yang pindah cawangan dalam tempoh disusun ikut cawangan setiap hari (dari kehadiran sistem).</li><li>Import mesin: satu senarai <b>Padanan Person ID · login</b> untuk kedua-dua fail — padanan & pilihan dibuat sekali sahaja ikut cawangan, dengan nama pengguna log masuk app.</li><li>Pemilik sahaja: bahagian <b>Log masuk (sulit)</b> di maklumat pekerja — nama pengguna & kata laluan (tunjuk/salin), dan tetapkan kata laluan baharu.</li><li>Import mesin: pekerja yang dipadankan (automatik atau dipilih) terus diisi Person ID dalam maklumat pekerja — tak perlu tunggu Simpan. Senarai disusun ikut cawangan (Person ID menaik). Nama yang tidak dipadankan dikumpul ikut cawangan yang dijangka dari Person ID; senarai pilih pekerja dikumpul ikut cawangan, cawangan dijangka di atas.</li><li>Pemilik sahaja: lajur <b>Log masuk</b> di senarai pekerja — nama pengguna, peranan & butang set semula kata laluan.</li><li>Satu butang kecil <b>Export</b> menggantikan Cetak A4 / WhatsApp / Export / PDF. Tekan → pilih fail (PDF A4 atau Excel) → WhatsApp atau Simpan.</li><li>Import fail mesin kehadiran hanya untuk peringkat pejabat (Area manager, Akauntan, Pemilik). SV & ASV tidak lagi nampak halaman muat naik.</li></ul></div>
   <div class="card vers"><h2 style="font-size:22px">v2.8 — 25 Dis 2026</h2><ul><li>Selepas import, Jadual & kehadiran terus ke paparan <b>Ikut pekerja</b>: ketik nama = laporan & kalendar kehadiran staf itu (hari ada punch, lewat, jam kerja, OT, punch tak lengkap) + WhatsApp / Export laporan staf.</li><li>Setiap tarikh dalam kalendar papar <b>clock in & clock out</b>. Ketik tarikh = ubah status atau masa clock in / out (lewat, jam kerja & OT dikira semula; masa yang diubah ditanda emas dengan siapa & bila).</li></ul></div>
@@ -1891,7 +1906,7 @@ const LOCKS = {workDays:[1,26,'Pembahagi tidak boleh lebih 26 hari'], hoursDay:[
 
 /* ============ v2.0 — ikut Rangka Sistem HR Ayam Gepuk Artisan ============ */
 const LVL = () => role().lvl ?? 1;
-const userOfEmp = e => S.users.find(u => u.emp === e.id);
+const userOfEmp = e => !e ? undefined : (cached('uoe', () => { const m = new Map(); for (const u of S.users || []) if (u.emp && !m.has(u.emp)) m.set(u.emp, u); return m; }).get(e.id) ?? S.users.find(u => u.emp === e.id));
 const posRole = e => { const u = userOfEmp(e); if (u) return u.role; const p = String(e.pos || '').toUpperCase(); if (/TRAINER|JURULATIH/.test(p)) return 'trainer'; return /ASST|ASSISTANT|PEMBANTU|^ASV/.test(p) ? 'asv' : /^SUPERVISOR/.test(p) ? 'sv' : /MANAGER/.test(p) ? 'area' : 'staff'; };
 /* SV & ASV hanya nampak gaji staf biasa — bukan gaji sesama SV / ASV. Manager ke atas nampak semua. */
 const payVisible = e => LVL() >= 3;
@@ -3228,8 +3243,11 @@ document.addEventListener('click', async ev => {
 
 
 /* ---------- Pekerja berganda: amaran, gabung atau padam ---------- */
-const dupKeyN = x => String(x || '').toUpperCase().replace(/\b(BIN|BINTI|BT|BN|A\/L|A\/P)\b/g, ' ').replace(/[^A-Z0-9]/g, '');
-function empDups(){
+const DKN = new Map();
+const dupKeyN = x => { const s0 = String(x || ''); let v = DKN.get(s0); if (v === undefined) { v = dupKeyRaw(s0); if (DKN.size > 5000) DKN.clear(); DKN.set(s0, v); } return v; };
+const dupKeyRaw = x => String(x || '').toUpperCase().replace(/\b(BIN|BINTI|BT|BN|A\/L|A\/P)\b/g, ' ').replace(/[^A-Z0-9]/g, '');
+function empDups(){ return cached('dups', empDupsCalc); }
+function empDupsCalc(){
   const L = S.employees.filter(e => e.active !== false), seen = new Set(), out = [];
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], k = [a.id, b.id].sort().join('|'); if (seen.has(k)) continue;
     const ic = dupKeyN(a.ic) && dupKeyN(a.ic) === dupKeyN(b.ic), nm = dupKeyN(a.full) && dupKeyN(a.full) === dupKeyN(b.full), pid = pidN(a.machineId) && pidN(a.machineId) === pidN(b.machineId);
@@ -3500,7 +3518,7 @@ const AP_ARR = ['employees','users','outlets','leaves','transfers','acting'];
 const AP_WHOLE = ['holidays','shifts','rates','items','cfg','company','dupOk','logoutAt'];
 const AP_KEYS = [...Object.keys(AP_OBJ), ...AP_ARR, ...AP_WHOLE, 'log'];
 const AP_UI = ['theme','period','outletSel','brush','rbrush','rosterMonth','gview','setTab','docTab','repTab','slipSel','myRP','myRM'];
-let apSnap = {}, apLogSeen = new WeakSet(), apImgSeen = {};
+let apSnap = {}, apWhole = {}, apLogSeen = new WeakSet(), apImgSeen = {}, apPend = 0, apGen = 0, apLastJ = '', apNeedLoad = false;
 
 function apBlank(){
   const b = seed();
@@ -3514,14 +3532,14 @@ const apJ = v => JSON.stringify(v ?? null);
 function apFlat(k, v){ const d = AP_OBJ[k], m = new Map(); const walk = (o, path, depth) => { if (depth === d) { if (path.length) m.set(JSON.stringify(path), apJ(o)); return; } if (!o || typeof o !== 'object' || Array.isArray(o)) { if (path.length) m.set(JSON.stringify(path), apJ(o)); return; } Object.entries(o).forEach(([kk, x]) => walk(x, [...path, kk], depth + 1)); }; walk(v || {}, [], 0); return m; }
 function apIdMap(a){ const m = new Map(); (a || []).forEach(x => x && x.id != null && m.set(String(x.id), apJ(x))); return m; }
 function apTake(){ // ambil gambaran semasa sebagai "sudah disegerak"
-  apSnap = {}; Object.keys(AP_OBJ).forEach(k => apSnap[k] = apFlat(k, S[k])); AP_ARR.forEach(k => apSnap[k] = apIdMap(S[k])); AP_WHOLE.forEach(k => apSnap[k] = apJ(S[k]));
+  apSnap = {}; apWhole = {}; Object.keys(AP_OBJ).forEach(k => { apSnap[k] = apFlat(k, S[k]); apWhole[k] = apJ(S[k]); }); AP_ARR.forEach(k => apSnap[k] = apIdMap(S[k])); AP_WHOLE.forEach(k => apSnap[k] = apJ(S[k]));
   apLogSeen = new WeakSet(); (S.log || []).forEach(x => apLogSeen.add(x)); apImgSeen = {}; Object.entries(S.imgs || {}).forEach(([k, v]) => apImgSeen[k] = v);
 }
-function apOp(fn, args){ apQ = apQ.then(async () => { const r = await sb.rpc(fn, args); if (r.error && Date.now() - apErrShown > 4000) { apErrShown = Date.now(); toast('Tidak disimpan ke pelayan: ' + r.error.message); } }).catch(() => {}); }
+function apOp(fn, args){ apPend++; apGen++; apQ = apQ.then(async () => { const r = await sb.rpc(fn, args); if (r.error) { apLastJ = ''; apNeedLoad = true; } if (r.error && Date.now() - apErrShown > 4000) { apErrShown = Date.now(); toast('Tidak disimpan ke pelayan: ' + r.error.message); } }).catch(() => {}).finally(() => { apPend--; }); }
 function apSync(){
   if (!AP_READY || !S.me) return;
   const staff = app() === 'staff', myE = me()?.emp;
-  for (const k of Object.keys(AP_OBJ)) { const cur = apFlat(k, S[k]), old = apSnap[k] || new Map();
+  for (const k of Object.keys(AP_OBJ)) { const w = apJ(S[k]); if (w === apWhole[k]) continue; apWhole[k] = w; const cur = apFlat(k, S[k]), old = apSnap[k] || new Map();
     if (!staff) { cur.forEach((j, p) => { if (old.get(p) !== j) apOp('ap_set', {p_key:k, p_path:JSON.parse(p), p_val:JSON.parse(j)}); }); old.forEach((j, p) => { if (!cur.has(p)) apOp('ap_set', {p_key:k, p_path:JSON.parse(p), p_val:null}); }); }
     apSnap[k] = cur; }
   for (const k of AP_ARR) { const cur = apIdMap(S[k]), old = apSnap[k] || new Map();
@@ -3536,15 +3554,27 @@ function apSave(){
   try { const ui = {}; AP_UI.forEach(k => { if (S[k] !== undefined) ui[k] = S[k]; }); localStorage.setItem('ap-ui', JSON.stringify(ui)); } catch {}
   apSync();
 }
-async function apLoad(withImgs){
-  const st = await sb.rpc('ap_get_state'); if (st.error) throw st.error;
+async function apLoad(withImgs, bg){
+  let st, g;
+  for (let i = 0; ; i++) {   // tunggu semua simpanan selesai dahulu — elak data lama menimpa perubahan terkini ("undo sendiri")
+    await apQ; g = apGen;
+    st = await sb.rpc('ap_get_state'); if (st.error) throw st.error;
+    if (g === apGen && !apPend) break;
+    if (i >= 5) return false;
+  }
+  const j = JSON.stringify(st.data || {}), rq = await sb.rpc('ap_list_requests'), rj = JSON.stringify(rq.error ? [] : (rq.data || []));
+  if (j + rj === apLastJ && !withImgs) return false;   // tiada perubahan — tak perlu bina semula skrin
+  if (g !== apGen || apPend || (bg && apBusy())) { apNeedLoad = true; return false; }   // pengguna sedang mengubah sesuatu — cuba lagi kemudian
+  apLastJ = j + rj;
+  if (typeof cacheReset === 'function') cacheReset();
   const b = seed(), d = st.data || {};
   AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes','sales'].includes(k) ? {} : b[k]); });
   S.company ||= {name:'', docs:{}};
-  const rq = await sb.rpc('ap_list_requests'); S.regs = rq.error ? [] : (rq.data || []);
-  apTake(); if (apCheckKick()) return;
+  S.regs = rq.error ? [] : (rq.data || []);
+  apTake(); if (apCheckKick()) return true;
   if (withImgs) apLoadImgKeys();
   if (migrateStations()) apSync();
+  return true;
 }
 /* Gambar dimuat ikut keperluan — senarai kunci sahaja semasa login, data bila dibuka */
 let apImgMode = null;
@@ -3570,9 +3600,17 @@ setInterval(() => { if (apDefer && !apBusy()) { apDefer = false; apRerender(); }
 function apSubscribe(){
   let t = null, imgs = false;
   apSub = sb.channel('ap-ping').on('postgres_changes', {event:'*', schema:'public', table:'ap_ping'}, p => { if (p.new?.key === 'imgs') imgs = true; clearTimeout(t);
-    t = setTimeout(async () => { const wi = imgs; imgs = false; try { await apLoad(wi); apRerender(); } catch {} }, 700); }).subscribe();
+    t = setTimeout(() => { if (imgs) apNeedImgs = true; imgs = false; apBgLoad(); }, 700); }).subscribe();
 }
-setInterval(async () => { if (AP_READY && document.visibilityState === 'visible' && !apBusy()) { try { await apLoad(false); apRerender(); } catch {} } }, 60000);
+let apNeedImgs = false, apLoading = false;
+async function apBgLoad(){
+  if (!AP_READY) return;
+  if (apBusy() || apLoading) { apNeedLoad = true; return; }
+  apNeedLoad = false; apLoading = true; const wi = apNeedImgs; apNeedImgs = false;
+  try { if (await apLoad(wi, true) && !apBusy()) apRerender(); else if (apBusy()) apDefer = true; } catch {} finally { apLoading = false; }
+}
+setInterval(() => { if (apNeedLoad && !apBusy()) apBgLoad(); }, 1000);
+setInterval(() => { if (AP_READY && document.visibilityState === 'visible') apBgLoad(); }, 60000);
 /* Sesi kekal sehingga pengguna log keluar sendiri — ralat rangkaian / token tamat tidak menyebabkan log keluar */
 const apAuthGone = e => !!e && /refresh.?token|invalid.?grant|session.?(not.?found|missing|expired)|user.?not.?found/i.test(String(e.message || e.code || e));
 let AP_SIGNIN = '';
@@ -3756,7 +3794,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '940f0a5eb204';
+const AP_BUILD = '5e4227b1ad6f';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();

@@ -72,7 +72,7 @@ sub("document.getElementById('lp').value !== 'demo123'", "true")
 sub("function vLogin(){", "function vLoginBase(){")
 sub("function vApprovals(){", "function vApprovalsBase(){")
 sub("const pendingFor = () => ", "const pendingFor = () => (S.regs || []).length + ")
-sub(r"const save = \(\) => \{ try \{ localStorage\.setItem\(KEY, JSON\.stringify\(S\)\);.*?\};\n", "const save = () => apSave();\n", regex=True)
+sub(r"const save = \(\) => \{ try \{ (?:cacheReset\(\); )?localStorage\.setItem\(KEY, JSON\.stringify\(S\)\);.*?\};\n", "const save = () => { cacheReset(); apSave(); };\n", regex=True)
 sub("S.me = null; IMP = null; save(); history.replaceState(null, '', location.pathname); loginEnter = true; render();",
     "IMP = null; history.replaceState(null, '', location.pathname); apLogout();")
 sub("() => { toast('Prototaip: kata laluan tidak disimpan'); }", "fd => { apChangePwd(fd); }")
