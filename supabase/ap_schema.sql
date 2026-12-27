@@ -207,7 +207,7 @@ begin
     elsif p_key = 'employees' then
       if cur is null or p_item->>'id' is distinct from c.emp then raise exception 'Tiada kebenaran'; end if;
       it := cur;
-      foreach k in array array['phone','email','addr','kin','kinPhone','kinPhone2','kinRel','kinAddr','docs'] loop
+      foreach k in array array['full','ic','gender','nat','dob','marital','homePhone','start','phone','email','addr','kin','kinPhone','kinPhone2','kinRel','kinAddr','docs'] loop
         if p_item ? k then it := it || jsonb_build_object(k, p_item->k); end if;
       end loop;
     else raise exception 'Tiada kebenaran mengubah %', p_key; end if;
