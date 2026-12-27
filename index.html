@@ -530,6 +530,22 @@ dialog :focus:not(:focus-visible){outline:none}
 /* Tab bawah untuk SV & pejabat di telefon */
 .mtab{display:none}
 @media(max-width:760px){.top .nav{display:none}.mtab{display:flex}main{padding-bottom:110px}.who>span{display:none}}
+/* v3 — kepala halaman kemas (semua bahagian) */
+.ph{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;margin:4px 0 12px}
+.ph>div:first-child{min-width:0}
+.ph h1{font-size:clamp(22px,3vw,30px);font-weight:800;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
+.ph p{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.ph>.row{justify-content:flex-end;gap:8px;flex-wrap:wrap;align-items:center!important}
+.ph .row>.btn,.ph .row>label.f select,.ph .row .xpb{min-height:40px}
+.ph .row .btn{padding:0 14px;font-size:15px;border-radius:12px}
+.ph label.f{display:flex;align-items:center;gap:0;font-size:0;margin:0}
+.ph label.f select{font-size:15px;min-width:0;max-width:330px;height:40px;border-radius:12px;padding:0 34px 0 12px;background-color:var(--fill);border:0}
+.tabs{gap:6px;padding:4px;background:var(--fill);border-radius:14px;margin-bottom:14px;scrollbar-width:none;width:max-content;max-width:100%}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{min-height:36px;padding:0 14px;font-size:15px;border:0;background:transparent;border-radius:10px;color:var(--ink);font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.phbar{font-size:14px;padding:8px 12px;border-radius:12px;margin-bottom:10px}
+@media(max-width:760px){.ph{grid-template-columns:1fr}.ph>.row{justify-content:flex-start;flex-wrap:wrap}.ph label.f{flex:1 1 100%;min-width:0}.ph label.f select{max-width:100%;width:100%}.ph .row .btn{flex:none}.tabs{width:auto}}
 </style>
 
 <script>
@@ -3656,7 +3672,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = 'deb1b9f7175a';
+const AP_BUILD = '654f644dd218';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
