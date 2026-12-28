@@ -210,6 +210,16 @@ begin
       foreach k in array array['full','ic','gender','nat','dob','marital','homePhone','start','phone','email','addr','kin','kinPhone','kinPhone2','kinRel','kinAddr','docs'] loop
         if p_item ? k then it := it || jsonb_build_object(k, p_item->k); end if;
       end loop;
+      -- Akaun bank: isian pertama sahaja terus disimpan; tukar akaun sedia ada melalui bankPending (disahkan manager)
+      if coalesce(cur->>'bank', '') = '' and coalesce(cur->>'acc', '') = '' then
+        foreach k in array array['bank','acc','bankHolder'] loop
+          if p_item ? k then it := it || jsonb_build_object(k, p_item->k); end if;
+        end loop;
+      end if;
+      if jsonb_typeof(p_item->'bankPending') = 'object' then
+        it := it || jsonb_build_object('bankPending', jsonb_build_object('bank', p_item->'bankPending'->'bank', 'acc', p_item->'bankPending'->'acc',
+          'bankHolder', p_item->'bankPending'->'bankHolder', 'by', p_item->'bankPending'->'by', 'at', p_item->'bankPending'->'at'));
+      end if;
     else raise exception 'Tiada kebenaran mengubah %', p_key; end if;
   end if;
   select coalesce(jsonb_agg(case when x->>'id' = it->>'id' then it else x end), '[]') into v from jsonb_array_elements(v) x;
