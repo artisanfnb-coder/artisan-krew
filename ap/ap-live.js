@@ -143,6 +143,7 @@ async function apAfterAuth(user){
 // KPI HUB → Jualan bersih & KPI outlet (fungsi pelayan ap_kpi_pull; pelayan menghadkan kekerapan)
 async function apKpiPull(force){ try { if (!AP_READY) return null; const r = await sb.rpc('ap_kpi_pull', {p_force: !!force}); if (r.error) return {ok: false, msg: r.error.message}; if (r.data?.changed) apBgLoad(); return r.data; } catch (e) { return {ok: false, msg: String(e?.message || e)}; } }
 window.apKpiPull = apKpiPull;
+setInterval(() => { try { if (AP_READY && document.visibilityState === 'visible' && (can('payroll') || can('pay_mgr') || LVL() >= 3)) apKpiPull(false); } catch {} }, 60000);
 async function apBoot(){
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { try { const r = await sb.rpc('ap_is_empty'); AP_EMPTY = r.data === true; } catch {} }
