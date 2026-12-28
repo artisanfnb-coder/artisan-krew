@@ -1589,7 +1589,7 @@ function vPkg(){
 document.addEventListener('submit', ev => {
   const f = ev.target.closest('form.pkgf'); if (!f) return; ev.preventDefault(); ev.stopImmediatePropagation();
   const k = f.dataset.pkg, fd = new FormData(f), nm = fd.getAll('rname'), kd = fd.getAll('rkind'), tp = fd.getAll('rtype'), vl = fd.getAll('rval'), items = [];
-  for (let i = 0; i < nm.length; i++) { const name = String(nm[i]).trim(); if (!name) continue; const v = +String(vl[i]).trim(); if (Number.isNaN(v)) return toast(`Nilai "${name}" tidak sah`); items.push([name, kd[i], tp[i], v]); }
+  for (let i = 0; i < nm.length; i++) { const name = String(nm[i]).trim(); if (!name) continue; const v = numIn(vl[i]); if (Number.isNaN(v)) return toast(`Nilai "${name}" tidak sah`); items.push([name, kd[i], tp[i], v]); }
   const c = {basic: +fd.get('basic') || 0, items}; const h = +fd.get('hrs'); if (h > 0) c.hrs = h; if (fd.get('noOT')) c.noOT = true;
   ((S.cfg ||= {}).pkg ||= {})[k] = c; const nm2 = PKG[k]?.name || k; logAct(`ubah pakej gaji ${nm2}`);
   const L = S.employees.filter(e => e.active !== false && pkgFor(e) === k);
@@ -2279,7 +2279,7 @@ function payItemSheet(eid){
     ed ? fd => { const e = e0, raw = payBegin(e, P); const n = k => { const v = String(fd.get(k) ?? '').trim(); return v === '' ? undefined : +v; }, lst = k => String(fd.get(k) || '').split(/[ ,;]+/).map(Number).filter(x => x > 0);
       const ids = fd.getAll('rid'), nm = fd.getAll('rname'), kd = fd.getAll('rkind'), tp = fd.getAll('rtype'), vl = fd.getAll('rval'), paid = new Set(fd.getAll('rpay'));
       const items = []; const ov = {};
-      for (let i = 0; i < nm.length; i++) { const name = String(nm[i]).trim(); if (!name) continue; const val = +String(vl[i]).trim(); if (Number.isNaN(val)) { payCommitUndo(e, raw); toast(`Nilai "${name}" tidak sah`); return false; }
+      for (let i = 0; i < nm.length; i++) { const name = String(nm[i]).trim(); if (!name) continue; const val = numIn(vl[i]); if (Number.isNaN(val)) { payCommitUndo(e, raw); toast(`Nilai "${name}" tidak sah`); return false; }
         if ((tp[i] === 'sales' || tp[i] === 'salesKpi') && val > 100) { payCommitUndo(e, raw); toast(`Peratus "${name}" terlalu besar`); return false; }
         const id = String(ids[i]) || uid(); items.push({id, kind: kd[i], name, type: tp[i], value: val}); if (ids[i] && !paid.has(String(ids[i]))) ov[id] = {off: true}; }
       const note = String(fd.get('note') || '').trim(); if (Object.keys(ov).length && !note) { payCommitUndo(e, raw); toast('Tulis sebab tahan elaun / insentif bulan ini'); return false; }
@@ -3247,6 +3247,7 @@ const PKG = {
 };
 const pkgs = () => { const o = {}; Object.entries(PKG).forEach(([k, x]) => { const c = S.cfg?.pkg?.[k]; o[k] = c ? {...x, ...c, name: x.name, foreign: x.foreign} : x; }); return o; };
 const pkgFor = e => e.pkg || ({sv: 'sv', asv: 'asv', area: 'area'})[posRole(e)] || (e.foreign ? 'asing' : 'staf');
+const numIn = v => { const t = String(v ?? '').replace(/rm|%|,|\s/gi, ''); return t === '' ? NaN : +t; }; // terima "0.07%", "RM 1,200"
 function pkgSet(e, key, P, cur){ const k = pkgs()[key]; if (!e || !k) return; const raw = payBegin(e, P);
   if (k.basic) e.basic = k.basic; if (k.hrs) e.hrsDay = k.hrs; else delete e.hrsDay; if (k.noOT) { e.otOk = false; e.otSet = true; } else if (e.otSet && e.otOk === false && !['sv','area'].includes(posRole(e))) { e.otOk = true; }
   const pk = (k.items || []).map(([name, kind, type, value]) => ({id: uid(), kind, name, type, value})), pn = new Set(pk.map(x => x.name.trim().toLowerCase()));
@@ -3257,7 +3258,7 @@ document.addEventListener('click', ev => {
   const e = emp(t.dataset.e), k = pkgs()[t.dataset.k]; if (!e || !k) return;
   const fm = t.closest('form'); let cur = null; // ambil juga elaun yang baru ditaip tetapi belum disimpan
   if (fm) { const fd = new FormData(fm), nm = fd.getAll('rname'), kd = fd.getAll('rkind'), tp = fd.getAll('rtype'), vl = fd.getAll('rval'), ids = fd.getAll('rid'); cur = [];
-    for (let i = 0; i < nm.length; i++) { const name = String(nm[i]).trim(), val = +String(vl[i]).trim(); if (name && !Number.isNaN(val)) cur.push({id: String(ids[i] || '') || uid(), kind: kd[i], name, type: tp[i], value: val}); } }
+    for (let i = 0; i < nm.length; i++) { const name = String(nm[i]).trim(), val = numIn(vl[i]); if (name && !Number.isNaN(val)) cur.push({id: String(ids[i] || '') || uid(), kind: kd[i], name, type: tp[i], value: val}); } }
   pkgSet(e, t.dataset.k, S.period, cur);
   logAct(`pakej gaji ${k.name} untuk ${e.sys} mulai ${periodLabel(S.period)}`); save(); closeSheet(t.closest('dialog')); toast(`Pakej ${k.name} digunakan mulai ${periodLabel(S.period)}`); setTimeout(() => payItemSheet(e.id), 250);
 }, true);
