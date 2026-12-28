@@ -143,6 +143,8 @@ async function apAfterAuth(user){
 // KPI HUB → Jualan bersih & KPI outlet (fungsi pelayan ap_kpi_pull; pelayan menghadkan kekerapan)
 async function apKpiPull(force){ try { if (!AP_READY) return null; const r = await sb.rpc('ap_kpi_pull', {p_force: !!force}); if (r.error) return {ok: false, msg: r.error.message}; if (r.data?.changed) apBgLoad(); return r.data; } catch (e) { return {ok: false, msg: String(e?.message || e)}; } }
 window.apKpiPull = apKpiPull;
+// Sahkan akaun Pemilik (username + kata laluan) untuk tindakan sensitif, cth. buka kunci gaji
+window.apVerify = async (user, pw) => { try { const u = String(user || '').trim().toLowerCase(); if (!u || !pw || u !== String(me()?.user || '').toLowerCase()) return false; const lk = await sb.rpc('ap_lookup', {p: u}), uname = lk.data || u.split('@')[0]; const r = await sb.auth.signInWithPassword({email: apMail(uname), password: pw}); return !r.error; } catch { return false; } };
 // Kos gaji outlet → P&L KPI HUB (pejabat; hanya bila berubah)
 let apPayLast = '', apPayBusy = false;
 async function apPayPush(force){ try { if (!AP_READY || apPayBusy || app() !== 'office' || LVL() < 3 || typeof payPnL !== 'function') return; const d = payPnL(), j = JSON.stringify(d); if (!force && j === apPayLast) return;
