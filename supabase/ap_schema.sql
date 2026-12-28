@@ -737,3 +737,7 @@ begin
 end $$;
 revoke all on function public.ap_kpi_hook(text) from public;
 grant execute on function public.ap_kpi_hook(text) to anon, authenticated;
+
+-- ===== Kos gaji → P&L KPI HUB (28 Dis 2026) =====
+-- ap_pay_push(p_data): pejabat (lvl ≥ 3) hantar ringkasan kos gaji outlet ke kpi-hub krew_pay_put (token vault 'kpi_hub_token').
+-- Lihat definisi penuh dalam migrasi pelayan 'ap_pay_push'.

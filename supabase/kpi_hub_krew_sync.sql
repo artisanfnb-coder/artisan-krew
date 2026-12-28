@@ -16,3 +16,8 @@ begin
 end $$;
 revoke all on function public.krew_sync_get(text) from public;
 grant execute on function public.krew_sync_get(text) to anon, authenticated;
+
+-- Kos gaji outlet dari Artisan Krew → P&L KPI HUB
+create table if not exists public.krew_pay (ym text not null, outlet text not null, pfrom date, pto date, cost numeric not null default 0, gross numeric not null default 0, net numeric not null default 0, er numeric not null default 0, n int not null default 0, st text, at timestamptz not null default now(), primary key (ym, outlet));
+alter table public.krew_pay enable row level security;
+-- krew_pay_put(p_token, p_data) (token) & krew_pay_get() (ahli) — lihat migrasi 'krew_pay_table'.

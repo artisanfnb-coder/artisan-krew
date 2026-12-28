@@ -138,11 +138,17 @@ async function apAfterAuth(user){
   S.me = m.uid; if (apCheckKick()) return; AP_READY = true; migrateStations(); apSync();
   if (!me()) { await apLogout(); return toast('Akaun anda tiada dalam senarai pengguna'); }
   apSubscribe(); history.replaceState(null, '', location.pathname); lastRoute = null; render(); scrollTo(0,0); toast(`Hai ${me().name} · ${role().name}`);
-  setTimeout(apLoadImgKeys, 400); setTimeout(() => apKpiPull(false), 1500);
+  setTimeout(apLoadImgKeys, 400); setTimeout(() => apKpiPull(false), 1500); setTimeout(() => apPayPush(true), 8000);
 }
 // KPI HUB → Jualan bersih & KPI outlet (fungsi pelayan ap_kpi_pull; pelayan menghadkan kekerapan)
 async function apKpiPull(force){ try { if (!AP_READY) return null; const r = await sb.rpc('ap_kpi_pull', {p_force: !!force}); if (r.error) return {ok: false, msg: r.error.message}; if (r.data?.changed) apBgLoad(); return r.data; } catch (e) { return {ok: false, msg: String(e?.message || e)}; } }
 window.apKpiPull = apKpiPull;
+// Kos gaji outlet → P&L KPI HUB (pejabat; hanya bila berubah)
+let apPayLast = '', apPayBusy = false;
+async function apPayPush(force){ try { if (!AP_READY || apPayBusy || app() !== 'office' || LVL() < 3 || typeof payPnL !== 'function') return; const d = payPnL(), j = JSON.stringify(d); if (!force && j === apPayLast) return;
+  apPayBusy = true; const r = await sb.rpc('ap_pay_push', {p_data: d}); if (!r.error && r.data?.ok) apPayLast = j; } catch {} finally { apPayBusy = false; } }
+window.apPayPush = apPayPush;
+setInterval(() => { if (document.visibilityState === 'visible') apPayPush(false); }, 90000);
 setInterval(() => { try { if (AP_READY && document.visibilityState === 'visible' && (can('payroll') || can('pay_mgr') || LVL() >= 3)) apKpiPull(false); } catch {} }, 60000);
 async function apBoot(){
   const { data: { session } } = await sb.auth.getSession();
