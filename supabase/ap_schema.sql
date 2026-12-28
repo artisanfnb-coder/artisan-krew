@@ -481,3 +481,121 @@ begin
 end $$;
 revoke all on function public.ap_kick_all() from public, anon;
 grant execute on function public.ap_kick_all() to authenticated;
+
+-- ===== KPI HUB → Jualan bersih & KPI outlet =====
+-- Prasyarat: create extension http with schema extensions; token dalam vault sebagai 'kpi_hub_token' (bukan dalam repo).
+create table if not exists public.ap_kpi_meta (id int primary key default 1 check (id = 1), at timestamptz, ok boolean, msg text, changed int);
+alter table public.ap_kpi_meta enable row level security;
+-- Segerak Jualan bersih & KPI outlet dari KPI HUB (projek kpi-hub, app_state.data->'krewSync').
+-- Angka ikut KPI HUB sehingga gaji outlet/bulan itu diluluskan; selepas lulus dibekukan (sales[P][o].frozen).
+create or replace function public.ap_kpi_apply(ks jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  outs jsonb; sales jsonb; kpi jsonb; pst jsonb;
+  P text; code text; v jsonb; oid text; st text; cur jsonb; curk jsonb; nw jsonb; nk jsonb;
+  ch int := 0; sch boolean := false; kch boolean := false; today text := to_char(now() at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM-DD');
+  gwo numeric; sc numeric;
+begin
+  if jsonb_typeof(ks) is distinct from 'object' then return 0; end if;
+  select value into outs  from public.ap_state where key = 'outlets';
+  select value into sales from public.ap_state where key = 'sales' for update;
+  select value into kpi   from public.ap_state where key = 'kpi' for update;
+  select value into pst   from public.ap_state where key = 'payStatus';
+  sales := coalesce(sales, '{}'); kpi := coalesce(kpi, '{}'); pst := coalesce(pst, '{}');
+  if jsonb_typeof(sales) <> 'object' then sales := '{}'; end if;
+  if jsonb_typeof(kpi) <> 'object' then kpi := '{}'; end if;
+
+  for P in select k from jsonb_object_keys(ks) k where k ~ '^\d{4}-\d{2}$' loop
+    if jsonb_typeof(ks->P->'o') is distinct from 'object' then continue; end if;
+    for code, v in select * from jsonb_each(ks->P->'o') loop
+      oid := null;
+      select o->>'id' into oid from jsonb_array_elements(coalesce(outs, '[]')) o
+        where not coalesce((o->>'office')::boolean, false)
+          and (upper(coalesce(o->>'code', '')) = upper(code)
+               or (upper(code) = 'NB' and (upper(coalesce(o->>'code', '')) = 'GD' or o->>'name' ilike '%gadong%')))
+        limit 1;
+      if oid is null then continue; end if;
+      st := pst->P->oid->>'st';
+      cur := coalesce(sales->P->oid, '{}');
+      if coalesce((cur->>'frozen')::boolean, false) then continue; end if;
+      if st in ('lulus', 'bayar') then
+        sales := jsonb_set(jsonb_set(sales, array[P], coalesce(sales->P, '{}'), true), array[P, oid], cur || jsonb_build_object('frozen', true), true);
+        sch := true; ch := ch + 1; continue;
+      end if;
+      gwo := case when jsonb_typeof(v->'gwo') = 'number' then round((v->>'gwo')::numeric, 2) end;
+      sc  := case when jsonb_typeof(v->'kpi') = 'number' then round((v->>'kpi')::numeric, 2) end;
+      if gwo is not null and (cur->>'src' is distinct from 'kpihub' or (cur->>'amount')::numeric is distinct from gwo
+                              or cur->>'from' is distinct from v->>'from' or cur->>'to' is distinct from v->>'to') then
+        nw := cur || jsonb_build_object('amount', gwo, 'src', 'kpihub', 'by', 'KPI HUB', 'at', today)
+                  || jsonb_strip_nulls(jsonb_build_object('from', v->'from', 'to', v->'to'));
+        sales := jsonb_set(jsonb_set(sales, array[P], coalesce(sales->P, '{}'), true), array[P, oid], nw, true);
+        sch := true; ch := ch + 1;
+      end if;
+      curk := coalesce(kpi->P->oid, '{}');
+      if sc is not null and (curk->>'src' is distinct from 'kpihub' or (curk->>'score')::numeric is distinct from sc) then
+        nk := curk || jsonb_build_object('score', sc, 'src', 'kpihub', 'by', 'KPI HUB', 'synced', today);
+        kpi := jsonb_set(jsonb_set(kpi, array[P], coalesce(kpi->P, '{}'), true), array[P, oid], nk, true);
+        kch := true; ch := ch + 1;
+      end if;
+    end loop;
+  end loop;
+
+  if sch then
+    insert into public.ap_state(key, value, updated_at, updated_by) values ('sales', sales, now(), null)
+      on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = null;
+  end if;
+  if kch then
+    insert into public.ap_state(key, value, updated_at, updated_by) values ('kpi', kpi, now(), null)
+      on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = null;
+  end if;
+  return ch;
+end $$;
+revoke all on function public.ap_kpi_apply(jsonb) from public, anon, authenticated;
+
+create or replace function public.ap_kpi_pull(p_force boolean default false) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  tok text; r record; ks jsonb; ch int := 0;
+begin
+  if not (public.ap_is_member() or session_user in ('postgres', 'supabase_admin')) then raise exception 'Bukan ahli Artisan Krew'; end if;
+  if not p_force and exists (select 1 from public.ap_kpi_meta where id = 1 and at > now() - interval '45 seconds') then
+    return jsonb_build_object('skip', true);
+  end if;
+  insert into public.ap_kpi_meta(id, at) values (1, now()) on conflict (id) do update set at = now();
+
+  select decrypted_secret into tok from vault.decrypted_secrets where name = 'kpi_hub_token';
+  perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '8000');
+  begin
+    select status, content into r from extensions.http((
+      'POST', 'https://agmsebuxmlpfdyurrgow.supabase.co/rest/v1/rpc/krew_sync_get',
+      array[extensions.http_header('apikey', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFnbXNlYnV4bWxwZmR5dXJyZ293Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNjY5MDgsImV4cCI6MjExMTY0MjkwOH0.iUhDtXw8tKgzRAnQDssYxCpnGZdbOkE4uPJSSR0UVhY'),
+            extensions.http_header('Authorization', 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFnbXNlYnV4bWxwZmR5dXJyZ293Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNjY5MDgsImV4cCI6MjExMTY0MjkwOH0.iUhDtXw8tKgzRAnQDssYxCpnGZdbOkE4uPJSSR0UVhY')],
+      'application/json', jsonb_build_object('p_token', tok)::text)::extensions.http_request);
+  exception when others then
+    update public.ap_kpi_meta set ok = false, msg = left(sqlerrm, 300), changed = 0 where id = 1;
+    return jsonb_build_object('ok', false, 'msg', sqlerrm);
+  end;
+  if r.status <> 200 then
+    update public.ap_kpi_meta set ok = false, msg = 'HTTP ' || r.status || ' ' || left(r.content, 200), changed = 0 where id = 1;
+    return jsonb_build_object('ok', false, 'status', r.status);
+  end if;
+  ks := coalesce(nullif(r.content, '')::jsonb, '{}'::jsonb);
+  if jsonb_typeof(ks) <> 'object' then ks := '{}'::jsonb; end if;
+
+  ch := public.ap_kpi_apply(ks);
+  update public.ap_kpi_meta set ok = true, msg = null, changed = ch where id = 1;
+  return jsonb_build_object('ok', true, 'changed', ch, 'months', (select count(*) from jsonb_object_keys(ks)));
+end $$;
+revoke all on function public.ap_kpi_pull(boolean) from public, anon;
+grant execute on function public.ap_kpi_pull(boolean) to authenticated;
+
+-- Status segerak terakhir (untuk paparan)
+create or replace function public.ap_kpi_status() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when public.ap_is_member() then (select to_jsonb(m) - 'id' from public.ap_kpi_meta m where id = 1) end;
+$$;
+revoke all on function public.ap_kpi_status() from public, anon;
+grant execute on function public.ap_kpi_status() to authenticated;
+
+select cron.unschedule(jobid) from cron.job where jobname = 'ap_kpi_pull';
+select cron.schedule('ap_kpi_pull', '*/10 * * * *', $c$select public.ap_kpi_pull(true)$c$);

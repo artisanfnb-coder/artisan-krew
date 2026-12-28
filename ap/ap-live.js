@@ -138,8 +138,11 @@ async function apAfterAuth(user){
   S.me = m.uid; if (apCheckKick()) return; AP_READY = true; migrateStations(); apSync();
   if (!me()) { await apLogout(); return toast('Akaun anda tiada dalam senarai pengguna'); }
   apSubscribe(); history.replaceState(null, '', location.pathname); lastRoute = null; render(); scrollTo(0,0); toast(`Hai ${me().name} · ${role().name}`);
-  setTimeout(apLoadImgKeys, 400);
+  setTimeout(apLoadImgKeys, 400); setTimeout(() => apKpiPull(false), 1500);
 }
+// KPI HUB → Jualan bersih & KPI outlet (fungsi pelayan ap_kpi_pull; pelayan menghadkan kekerapan)
+async function apKpiPull(force){ try { if (!AP_READY) return null; const r = await sb.rpc('ap_kpi_pull', {p_force: !!force}); if (r.error) return {ok: false, msg: r.error.message}; if (r.data?.changed) apBgLoad(); return r.data; } catch (e) { return {ok: false, msg: String(e?.message || e)}; } }
+window.apKpiPull = apKpiPull;
 async function apBoot(){
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { try { const r = await sb.rpc('ap_is_empty'); AP_EMPTY = r.data === true; } catch {} }
@@ -296,7 +299,7 @@ async function apCheckVersion(force){
     location.replace(location.pathname + '?v=' + v.build + location.hash);
   } catch {} finally { apVerBusy = false; }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apCheckVersion(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { apCheckVersion(); apKpiPull(false); } });
 window.addEventListener('focus', () => apCheckVersion());
 setInterval(() => apCheckVersion(true), 5 * 60e3);
 setTimeout(() => apCheckVersion(true), 3000);
