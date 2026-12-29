@@ -1580,7 +1580,7 @@ function vSettings(){
     import: () => vImport(),
     data: () => `<section class="card"><h2 style="font-size:22px;margin-bottom:10px">Data prototaip</h2><p class="note">Data prototaip disimpan dalam pelayar ini sahaja.</p><button class="btn" data-act="reset">Set semula data contoh</button></section>`
   };
-  const L = [['import','Import mesin'],['profil','Profil'],['kadar','Kadar & formula'],['pakej','Pakej gaji'],['waktu','Waktu kerja'],['pengguna','Pengguna'],['peranan','Peranan'],['outlet','Outlet'],['cuti','Cuti umum'],['syif','Bahagian kerja'],['log','Log'],['data','Data'],['versi','Versi']]
+  const L = [['profil','Profil'],['import','Import mesin'],['kadar','Kadar & formula'],['pakej','Pakej gaji'],['waktu','Waktu kerja'],['pengguna','Pengguna'],['peranan','Peranan'],['outlet','Outlet'],['cuti','Cuti umum'],['syif','Bahagian kerja'],['log','Log'],['data','Data'],['versi','Versi']]
     .filter(([k]) => k === 'profil' || (k === 'import' ? can('import') : false) || (k === 'kadar' || k === 'pakej' ? (can('formula') || LVL() >= 3) : k === 'pemangku' ? LVL() >= 3 : k === 'log' || k === 'versi' ? app() === 'office' : users));
   const tab = L.some(x => x[0] === S.setTab) ? S.setTab : 'profil';
   return `<div class="lt"><h1>Tetapan <span class="mut" style="font-size:16px;font-weight:600">${VERSION.split(' ')[0]}</span></h1><p>${['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'][new Date().getDay()]}, ${dShort(TODAY)} · ${can('view_all') ? S.outlets.length + ' outlet' : myOutlets().map(o => esc(o.name)).join(', ')}</p></div>
