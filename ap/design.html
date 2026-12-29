@@ -2020,7 +2020,7 @@ function payCalc(i, R, items = ITEMS0){
   const uplAmt = i.dayRate ? 0 : r2x(upah / (i.dim || 30) * ((i.upl || 0) + (i.th || 0))), shortAmt = r2x(hourly / 60 * (i.shortMin || 0)), lateAmt = r2x(hourly / 60 * (i.lateMin || 0));
   const earn = L.reduce((t, x) => t + x.amt, 0);
   const sumFlag = idx => L.filter(x => x.f ? x.f[idx - 2] : F[x.k]?.[idx]).reduce((t, x) => t + x.amt, 0);
-  const Wk = sumFlag(3) - uplAmt - shortAmt - lateAmt, Wp = sumFlag(4) - uplAmt - shortAmt - lateAmt;
+  const Wk = sumFlag(3) - uplAmt - shortAmt - lateAmt, Wp = sumFlag(4);   // PERKESO, SIP & LINDUNG ikut jumlah pendapatan (sebelum tolak UPL / jam kurang / lewat) — arahan Pemilik 29 Dis 2026
   const st = statutory(Wk, Wp, i.set, i.age || 30, i.lindung, R);
   const gross = r2x(earn - uplAmt - shortAmt - lateAmt);
   if (uplAmt) D.push({k:'upl', label:`UPL / TH ${(i.upl||0)+(i.th||0)} hari`, amt: uplAmt});
