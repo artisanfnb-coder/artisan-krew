@@ -2168,7 +2168,7 @@ function conTbl(p){
     <p class="note" style="margin:6px 0 0"><b>Kos majikan sebenar:</b> gaji kasar ${rm(p.gross)} + caruman majikan ${rm(tR)} = <b>${rm(p.cost)}</b></p>`;
 }
 function payLines(p){
-  return `<div class="cols">${payTbl('Pendapatan', p.L, ['Jumlah pendapatan', p.earn])}${payTbl('Potongan', p.D, ['Jumlah potongan', p.ded + p.uplAmt + p.shortAmt], true)}</div>
+  return `<div class="cols">${payTbl('Pendapatan', p.L, ['Jumlah pendapatan', p.earn])}${payTbl('Potongan', p.D, ['Jumlah potongan', r2x(p.ded + p.uplAmt + p.shortAmt + (p.lateAmt || 0))], true)}</div>
     <div class="net"><span>GAJI BERSIH</span><span>${rm(p.net)}</span></div>
     ${conTbl(p)}
     <p class="note" style="margin:8px 0 0">Kadar sehari ${rm(p.daily)} · sejam ${rm(p.hourly)}</p>
@@ -3256,8 +3256,8 @@ const pkgFor = e => e.pkg || ({sv: 'sv', asv: 'asv', area: 'area'})[posRole(e)] 
 const numIn = v => { const t = String(v ?? '').replace(/rm|%|,|\s/gi, ''); return t === '' ? NaN : +t; }; // terima "0.07%", "RM 1,200"
 function pkgSet(e, key, P, cur){ const k = pkgs()[key]; if (!e || !k) return; const raw = payBegin(e, P);
   if (k.basic) e.basic = k.basic; if (k.hrs) e.hrsDay = k.hrs; else delete e.hrsDay; if (k.noOT) { e.otOk = false; e.otSet = true; } else if (e.otSet && e.otOk === false && !['sv','area'].includes(posRole(e))) { e.otOk = true; }
-  const pk = (k.items || []).map(([name, kind, type, value]) => ({id: uid(), kind, name, type, value})), pn = new Set(pk.map(x => x.name.trim().toLowerCase()));
-  const keep = (Array.isArray(cur) ? cur : (e.items || [])).filter(x => x && x.name && !pn.has(String(x.name).trim().toLowerCase())); // elaun sedia ada dikekalkan; item pakej sama nama diganti
+  const pk = (k.items || []).map(([name, kind, type, value]) => ({id: uid(), kind, name, type, value})), pn = new Set(Object.values(pkgs()).flatMap(x => (x.items || []).map(y => String(y[0]).trim().toLowerCase())));
+  const keep = (Array.isArray(cur) ? cur : (e.items || [])).filter(x => x && x.name && !pn.has(String(x.name).trim().toLowerCase())); // elaun tersuai dikekalkan; elaun dari mana-mana pakej (cth. pakej lama) diganti dengan pakej baru
   e.items = [...pk, ...keep]; e.allow = 0; e.kpiAllow = 0; e.pkg = key; payCommit(e, P, raw); }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act=pkgApply]'); if (!t) return; ev.v2done = true;
@@ -4028,7 +4028,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '542dc3edd7b6';
+const AP_BUILD = 'badac93f18b2';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
