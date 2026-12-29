@@ -1818,7 +1818,7 @@ document.addEventListener('click', ev => {
   if (a === 'payApprove') { const ps = payStOf(S.period, S.outletSel); if (!PAY_APR()) return toast('Tiada kebenaran'); ps.ap ||= []; if (ps.ap.some(x => x.by === me().name)) return toast('Anda sudah lulus');
     let done = false; S.outlets.forEach(o => { const q = payStOf(S.period, o.id); if (!['hantar','mgr'].includes(q.st)) return; q.ap ||= []; if (q.ap.some(x => x.by === me().name)) return; q.ap.push({by: me().name, role: me().role, at: TODAY}); if (q.ap.length >= PAY_AP) { q.st = 'lulus'; q.by = me().name; q.at = TODAY; if (!o.office) ((S.sales ||= {})[S.period] ||= {})[o.id] = {...(S.sales[S.period][o.id] || {}), frozen: true}; (q.hist ||= []).push({st:'lulus', by:me().name, at:TODAY}); if (o.id === S.outletSel) done = true; } });
     logAct(`gaji ${periodLabel(S.period)} (semua cawangan): lulus ${ps.ap.length}/${PAY_AP}${done ? ' — slip dikeluarkan' : ''}`); save(); render(); toast(done ? 'Diluluskan — slip gaji kini dipaparkan kepada pekerja' : `Lulus ${ps.ap.length}/${PAY_AP}`); return; }
-  if (a === 'payNoPay') { const P = S.period, e = emp(id); if (!e || !canNoPay(P, e)) return toast('Hanya untuk pekerja yang sudah resign / berhenti'); if (payStOf(P, payOutlet(P, e)).st !== 'draf') return toast('Gaji sudah dihantar — buka kunci dahulu'); if (!(can('payroll') || can('pay_mgr'))) return toast('Tiada kebenaran');
+  if (a === 'payNoPay') { const P = S.period, e = emp(id); if (!e || !canNoPay(P, e)) return toast('Hanya untuk pekerja yang sudah resign / berhenti'); if (payOffLock(P, e)) return toast('Gaji staf Pejabat hanya boleh diubah oleh Pemilik'); if (payStOf(P, payOutlet(P, e)).st !== 'draf') return toast('Gaji sudah dihantar — buka kunci dahulu'); if (!(can('payroll') || can('pay_mgr'))) return toast('Tiada kebenaran');
     const ad = ((S.pay[P] ||= {})[id] ||= {}), dl = t.closest('dialog');
     if (t.dataset.v === '1') { const why = prompt(`Sebab tidak bayar gaji ${e.sys} (${periodLabel(P)})?`, 'Resign tanpa notis / tidak hadir'); if (why == null) return; ad.noPay = true; ad.noPayWhy = why.trim(); logAct(`tidak bayar gaji ${e.sys} ${periodLabel(P)}: ${ad.noPayWhy}`); }
     else { delete ad.noPay; delete ad.noPayWhy; logAct(`bayar semula gaji ${e.sys} ${periodLabel(P)}`); }
@@ -2057,6 +2057,7 @@ const userOfEmp = e => !e ? undefined : (cached('uoe', () => { const m = new Map
 const posRole = e => { const u = userOfEmp(e); if (u) return u.role; const p = String(e.pos || '').toUpperCase(); if (/TRAINER|JURULATIH/.test(p)) return 'trainer'; return /ASST|ASSISTANT|PEMBANTU|^ASV/.test(p) ? 'asv' : /^SUPERVISOR/.test(p) ? 'sv' : /MANAGER/.test(p) ? 'area' : 'staff'; };
 /* SV & ASV hanya nampak gaji staf biasa — bukan gaji sesama SV / ASV. Manager ke atas nampak semua. */
 const payVisible = e => LVL() >= 3;
+const payOffLock = (P, e) => !!e && isOfficeO(payOutlet(P, e)) && me()?.role !== 'owner';   // gaji staf Pejabat (peringkat manager) — hanya Pemilik boleh kira / ubah; Area manager hanya kehadiran & jadual
 const empLvl = e => { const u = userOfEmp(e); if (u) return RL(u.role)?.lvl ?? 1; return /^SUPERVISOR/.test(e.pos) ? 2 : /MANAGER/.test(e.pos) ? 3 : 1; };
 const LVLN = {1:'Staf', 2:'Supervisor', 3:'Manager', 4:'Akauntan / HR', 5:'Pemilik'};
 function rateAt(d = TODAY){ const R = {}; RATES0.forEach(([k, , , v]) => R[k] = v); (S.rates || []).slice().sort((a, b) => a.from.localeCompare(b.from)).forEach(x => { if (x.from <= d) Object.assign(R, x.v); }); return R; }
@@ -2254,7 +2255,7 @@ const poRow = (x, ed) => `<div class="pir po" data-row><input name="oname" value
 function payItemSheet(eid){
   if (!payVisible(emp(eid))) return toast('Tiada akses ke gaji pekerja ini');
   const P = S.period, e0 = emp(eid), e = payAt(e0, P), oid = S.outletSel, ps = payStOf(P, oid), p = calcPay(P, e0), a = p.adj;
-  const ed = ps.st === 'draf' && (can('payroll') || can('pay_mgr')) && me().emp !== e.id && (empLvl(e) < LVL() || LVL() >= 5);
+  const ed = ps.st === 'draf' && (can('payroll') || can('pay_mgr')) && me().emp !== e.id && (empLvl(e) < LVL() || LVL() >= 5) && !payOffLock(P, e0); if (payOffLock(P, e0) && ps.st === 'draf') setTimeout(() => toast('Gaji staf Pejabat hanya boleh dikira / diubah oleh Pemilik — lihat sahaja'), 300);
   const f = (n, l, v, ph = '') => `<label class="f">${l}<input name="${n}" ${ed?'':'disabled'} inputmode="decimal" value="${v ?? ''}" placeholder="${ph}"></label>`;
   const why = ps.st !== 'draf' ? 'Gaji sudah dihantar — pulangkan ke draf untuk ubah.' : me().emp === e.id ? 'Tidak boleh ubah gaji sendiri.' : empLvl(e) >= LVL() && LVL() < 5 ? `Gaji ${LVLN[empLvl(e)] || ''} dikira peringkat lebih tinggi.` : '';
   const d = dialog(`<h2>${esc(e.sys)} · ${periodLabel(P)}</h2><p class="note" style="margin:0">${esc(e.pos)} · ${esc(outlet(oid)?.name || '')} · ${e.foreign ? 'asing' : 'lokal'} · OT ${hmShort(p.s.ot)||'0'} · UPL ${p.s.c.UPL} · TH ${p.s.c.TH||0}${why?` · <span class="warn">${why}</span>`:''}</p>
@@ -3286,6 +3287,7 @@ document.addEventListener('click', ev => {
 function dedCan(P, oid, e){
   const st = payStOf(P, oid).st, open = ['draf','hantar','mgr'].includes(st), self = me().emp === e.id;
   const full = open && !self && payVisible(e) && (me().role === 'akaun' || (LVL() >= 3 && (can('pay_mgr') || can('pay') || LVL() >= 5)));
+  if (payOffLock(P, e)) return {full: false, late: false, any: false, st};
   const late = full;
   return {full, late, any: full || late, st};
 }
@@ -4028,7 +4030,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '0cdab57d4574';
+const AP_BUILD = '11cc4c9f7607';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
