@@ -1968,7 +1968,7 @@ addEventListener('hashchange', render);
 
 /* ============ Enjin gaji (bahagian 9 & 10 rangka HR) ============ */
 const r2x = v => Math.round((v + Number.EPSILON) * 100) / 100;
-const floor5 = v => Math.floor(v * 20 + 1e-7) / 20;
+const floor5 = v => Math.floor(v * 20 + 1e-7) / 20, ceil5 = v => Math.ceil(v * 20 - 1e-7) / 20;
 const ceilRM = v => Math.ceil(v - 1e-9);
 // Jadual Ketiga KWSP (anggaran berstruktur): gaji ≤ RM5,000 ikut julat RM20, > RM5,000 ikut julat RM100;
 // caruman dikira atas had atas julat dan dibundarkan ke ringgit berikutnya.
@@ -1987,7 +1987,7 @@ function perkesoBase(W, R){
   const band = Math.ceil(W / 100 - 1e-9) * 100; return band - 50;
 }
 function statutory(Wk, Wp, set, age, lindung, R){
-  const B = perkesoBase(Wp, R), li = B ? floor5(B * (R.lindung ?? 0.75) / 100) : 0;   // LINDUNG 24 Jam (Akta 4, pindaan 2022): 0.75% pekerja, siling RM6,000 — pekerja tempatan sahaja
+  const B = perkesoBase(Wp, R), li = B ? ceil5(B * (R.lindung ?? 0.75) / 100) : 0;   // LINDUNG 24 Jam (Akta 4, pindaan 2022): 0.75% pekerja, dibundar KE ATAS 5 sen ikut ASSIST PERKESO (cth. RM2,950 → 22.125 → 22.15), siling RM6,000 — pekerja tempatan sahaja
   if (set === 'foreign') return {kwspEe:0, kwspEr:0, socsoEe:0, socsoEr:0, sipEe:0, sipEr:0, lindungEe:0, base:0};
   const k = kwsp(Wk, set, age, R);
   const pe = B ? floor5(B * R.socsoEe / 100) : 0, pr = B ? floor5(B * R.socsoEr / 100) : 0;
@@ -2308,7 +2308,7 @@ function rateTests(){
   const L = payCalc({basic:1800, otH:10, upl:1, lateMin:30, dim:30, set:'local'}, R), F = payCalc({dayRate:65, daysPaid:20, otH:10, otFixed:7.6, upl:3, dim:30, set:'foreign'}, R);
   const g = (x, k) => (x.L.find(y => y.k === k) || {}).amt || 0, sp = o => payCalc(Object.assign({basic:1950, dim:30, set:'local'}, o), R);
   [['Lokal: kadar sejam (1800 ÷ 26 ÷ 7.5)', r2x(L.hourly), 9.23], ['Lokal: OT 10 jam × 1.5', g(L,'ot'), 138.46], ['Lokal: UPL 1 hari', L.uplAmt, 60], ['Lokal: lewat 30 minit', L.lateAmt, 4.62],
-   ['SV 8 jam: kadar sejam (2500)', r2x(payCalc({basic:2500, hrs:8, dim:30, set:'local'}, R).hourly), 12.02], ['Asing: gaji harian 20 hari × RM65', g(F,'basic'), 1300], ['Asing: tiada potongan UPL', F.uplAmt, 0], ['Asing: OT 10 jam × RM7.60', g(F,'ot'), 76], ['Asing: KWSP', F.st.kwspEe, 0], ['Asing: PERKESO', F.st.socsoEe + F.st.socsoEr, 0], ['Asing: SIP', F.st.sipEe, 0], ['Asing: tiada LINDUNG 24 Jam', F.st.lindungEe, 0], ['Asing: bersih', F.net, 1376],
+   ['SV 8 jam: kadar sejam (2500)', r2x(payCalc({basic:2500, hrs:8, dim:30, set:'local'}, R).hourly), 12.02], ['Asing: gaji harian 20 hari × RM65', g(F,'basic'), 1300], ['Asing: tiada potongan UPL', F.uplAmt, 0], ['Asing: OT 10 jam × RM7.60', g(F,'ot'), 76], ['Asing: KWSP', F.st.kwspEe, 0], ['Asing: PERKESO', F.st.socsoEe + F.st.socsoEr, 0], ['Asing: SIP', F.st.sipEe, 0], ['LINDUNG ikut ASSIST PERKESO (upah RM2,950 → 22.15)', sp({basic:2950}).st.lindungEe, 22.15], ['LINDUNG ikut ASSIST PERKESO (upah RM1,750 → 13.15)', sp({basic:1750}).st.lindungEe, 13.15], ['Asing: tiada LINDUNG 24 Jam', F.st.lindungEe, 0], ['Asing: bersih', F.net, 1376],
    ['Lokal: KWSP pekerja 11% (1950)', sp({}).st.kwspEe, 216], ['Hari rehat 4 jam', g(sp({rest:[4]}),'rest'), 37.5], ['Hari rehat 8 jam', g(sp({rest:[8]}),'rest'), 75], ['Hari rehat 10 jam', g(sp({rest:[10]}),'rest'), 115],
    ['PH 8 jam', g(sp({ph:[8]}),'ph'), 150], ['PH 11 jam', g(sp({ph:[11]}),'ph'), 240], ['Kerja khas 4 jam (1950)', g(sp({xh:4}),'xh'), 40]]
    .forEach(([n, got, want]) => t.push({n, got, want, ok: Math.abs(got - want) < 0.005}));
@@ -4028,7 +4028,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = 'badac93f18b2';
+const AP_BUILD = '77cb8ca9b840';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
