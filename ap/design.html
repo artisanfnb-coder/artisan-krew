@@ -765,9 +765,10 @@ const ended = e => !!e.endDate && ['Notis','Resign','Tamat'].includes(e.status);
 const noticeLvl = e => (['sv','asv','area','akaun','owner'].includes(posRole(e)) || ['sv','asv','area'].includes(e.pkg) || /MANAGER|PENGURUS/i.test(e.pos || '')) ? 'mgr' : 'staff';   // SV, ASV & peringkat manager = 1 bulan · staf = 2 minggu
 const noticeReq = e => noticeLvl(e) === 'mgr' ? (S.cfg?.noticeMgr ?? 30) : (S.cfg?.noticeStaff ?? 14);
 const noticeTxt = e => noticeLvl(e) === 'mgr' ? `${noticeReq(e)} hari (SV / ASV / peringkat manager)` : `${noticeReq(e)} hari (staf)`;
-const noticeInfo = e => { if (!e?.endDate || !e.noticeAt) return null; const served = Math.max(0, Math.round((Date.parse(e.endDate + 'T00:00') - Date.parse(e.noticeAt + 'T00:00')) / 864e5) + 1), req = noticeReq(e), short = Math.max(0, req - served);
+const quitSelf = e => ['Notis','Resign'].includes(e?.status);   // notis berhenti (berhenti sendiri) — tertakluk notis; 'Tamat' = diberhentikan / tamat kontrak (gaji penuh)
+const noticeInfo = e => { if (!e?.endDate || !e.noticeAt || !quitSelf(e)) return null; const served = Math.max(0, Math.round((Date.parse(e.endDate + 'T00:00') - Date.parse(e.noticeAt + 'T00:00')) / 864e5) + 1), req = noticeReq(e), short = Math.max(0, req - served);
   const daily = e.foreign && +e.dayRate ? +e.dayRate : (+e.basic || 0) / 26; return {served, req, short, daily: r2(daily), amt: e.noticeWaive ? 0 : r2(short * daily), waive: !!e.noticeWaive}; };
-const canNoPay = (P, e) => ended(e) && ['Resign','Tamat','Notis'].includes(e.status) && e.endDate <= days(P).at(-1);
+const canNoPay = (P, e) => ended(e) && quitSelf(e) && e.endDate <= days(P).at(-1);
 const inSvc = (e, d) => d >= (e.start || '') && !(ended(e) && d > e.endDate);
 const staffIn = (P, oid) => cached(`si|${P}|${oid}`, () => staffInCalc(P, oid)).slice();
 const staffInCalc = (P, oid) => { const ds = days(P); return S.employees.filter(e => (e.active || (ended(e) && e.endDate >= ds[0])) && (e.full || e.sys) && ds.some(d => inSvc(e, d) && outletOn(e, d) === oid)).sort(empCmp); };
@@ -1882,15 +1883,15 @@ document.addEventListener('click', ev => {
   if (a === 'trNew') transferDialog(t.dataset.id);
   if (a === 'empResign' && app() !== 'office') return toast('Resign / penamatan hanya oleh peringkat pejabat');
   if (a === 'empResign') { const e = emp(id); dialog(`<h2>${ended(e) || !e.active ? 'Ubah tarikh berhenti' : 'Resign / tamat kerja'}</h2><p class="note" style="margin:0"><b>${esc(e.sys)}</b> · ${esc(e.pos)} · ${esc(outlet(curOutlet(e))?.name || '')}</p>
-    <label class="f">Jenis<select name="st">${['Notis','Resign','Tamat'].map(v => `<option value="${v}" ${e.status === v ? 'selected' : ''}>${({Notis:'Notis berhenti (masih bekerja)', Resign:'Resign', Tamat:'Tamat / diberhentikan'})[v]}</option>`).join('')}</select></label>
+    <label class="f">Jenis<select name="st">${['Notis','Tamat'].map(v => `<option value="${v}" ${(e.status === 'Resign' ? 'Notis' : e.status) === v ? 'selected' : ''}>${({Notis:'Notis berhenti — pekerja berhenti sendiri (tertakluk notis)', Tamat:'Diberhentikan / tamat kontrak — dapat gaji penuh'})[v]}</option>`).join('')}</select></label>
     <div class="g2"><label class="f">Tarikh notis diberi<input type="date" name="nat" value="${e.noticeAt || TODAY}" required></label><label class="f">Hari terakhir kerja (notis akhir)<input type="date" name="end" value="${e.endDate || TODAY}" required></label></div>
-    <p class="note" style="margin:0">Notis wajib: <b>${noticeTxt(e)}</b>. Notis tidak cukup → penolakan notis (hari kurang × gaji sehari = pokok ÷ 26) ditolak dari gaji akhir secara automatik.</p>
+    <p class="note" style="margin:0"><b>Notis berhenti:</b> notis wajib <b>${noticeTxt(e)}</b> (staf 14 hari · SV, ASV & peringkat manager 30 hari). Kehadiran tetap dikira sehingga hari terakhir; notis tidak cukup → penolakan notis (hari kurang × gaji sehari = pokok ÷ 26) ditolak dari gaji akhir — berhenti tanpa notis cukup dikira seperti lari. <b>Diberhentikan / tamat kontrak:</b> tiada penolakan notis, gaji dibayar penuh hingga hari terakhir.</p>
     <label class="row note" style="margin:0"><input type="checkbox" name="nw" ${e.noticeWaive ? 'checked' : ''} style="width:20px;min-height:0"> Kecualikan penolakan notis (pejabat setuju lepaskan awal)</label><label class="f">Sebab<input name="why" required value="${esc(e.endWhy || '')}" placeholder="cth: sambung belajar"></label>
     <p class="note" style="margin:0">Pekerja diarkib selepas hari terakhir — rekod kehadiran & gaji kekal. Gaji akhir dikira prorata. Pastikan barang syarikat dipulangkan${e.assets?`: ${esc(e.assets)}`:''}.</p>`, fd => {
       if (!ended(e)) e.noticeBase = e.status || 'Aktif'; e.status = String(fd.get('st')); e.endDate = String(fd.get('end')); e.endWhy = String(fd.get('why')).trim(); e.noticeAt = String(fd.get('nat') || TODAY); e.noticeWaive = !!fd.get('nw');
       if (e.noticeAt > e.endDate) { toast('Tarikh notis mesti sebelum / sama dengan hari terakhir'); return false; }
-      { const ni = noticeInfo(e); if (ni?.short) setTimeout(() => toast(`Notis ${ni.served}/${ni.req} hari — kurang ${ni.short} hari${ni.waive ? ' (dikecualikan)' : ` · gantian ${rm(ni.amt)} ditolak dari gaji akhir`}`), 1600); }
-      e.active = !(e.status !== 'Notis' && e.endDate < TODAY) ; if (e.status !== 'Notis' && e.endDate <= TODAY) e.active = false;
+      { const ni = noticeInfo(e); if (ni?.short) setTimeout(() => toast(`Notis ${ni.served}/${ni.req} hari — kurang ${ni.short} hari${ni.waive ? ' (dikecualikan)' : ` · penolakan notis ${rm(ni.amt)} dari gaji akhir`}`), 1600); }
+      e.active = !(e.endDate < TODAY);   // aktif hingga hari terakhir kerja (kedua-dua jenis), diarkib selepas itu
       logAct(`${e.status.toLowerCase()} ${e.sys} — hari terakhir ${fmtDate(e.endDate)} (${e.endWhy})`); toast(e.active ? `${e.sys}: ${e.status} — hari terakhir ${fmtDate(e.endDate)}` : `${e.sys} diarkib`); }, 'Sahkan'); }
   if (a === 'empRehire') { const e = emp(id); if (!e || app() !== 'office') return; const last = curOutlet(e);
     dialog(`<h2>Aktifkan semula</h2><p class="note" style="margin:0"><b>${esc(e.full || e.sys)}</b> · ${esc(e.status || 'Berhenti')}${e.endDate ? ' · hari terakhir ' + fmtDate(e.endDate) : ''}</p>
