@@ -2042,7 +2042,7 @@ function payCalc(i, R, items = ITEMS0){
   const Wk = sumFlag(3) - uplAmt - shortAmt - lateAmt, Wp = sumFlag(4);   // PERKESO, SIP & LINDUNG ikut jumlah pendapatan (sebelum tolak UPL / jam kurang / lewat) — arahan Pemilik 29 Dis 2026
   const st = statutory(Wk, Wp, i.set, i.age || 30, i.lindung, R);
   const gross = r2x(earn - uplAmt - shortAmt - lateAmt);
-  if (uplAmt) D.push({k:'upl', label:`UPL / TH ${(i.upl||0)+(i.th||0)} hari`, amt: uplAmt});
+  if (uplAmt) D.push({k:'upl', label: i.fNo != null && i.set === 'foreign' ? `Hari tidak bekerja ${i.upl || 0} hari (off, cuti umum & cuti — pekerja asing dibayar ikut hari bekerja)` : `UPL / TH ${(i.upl||0)+(i.th||0)} hari`, amt: uplAmt});
   if (shortAmt) D.push({k:'short', label:`Jam kurang ${i.shortMin} minit`, amt: shortAmt});
   if (lateAmt) D.push({k:'late', label:`Lewat masuk kerja ${i.lateMin} minit`, amt: lateAmt});
   const SD = [['kwsp', 'KWSP', st.kwspEe], ['perkeso', 'PERKESO', st.socsoEe], ['sip', 'SIP', st.sipEe], ['lindung', 'LINDUNG 24 Jam', st.lindungEe], ['pcb', 'PCB', i.pcb || 0], ['advance', 'Pendahuluan gaji', i.advance || 0], ['other', 'Potongan lain', i.other || 0], ...(i.extraDed || []).map((x, n) => ['xd' + n, x.label, x.amt])].filter(x => x[2]).map(([k, label, amt]) => ({k, label, amt: r2x(amt)}));
@@ -2141,8 +2141,10 @@ function calcPay(P, e){
   (adj.one || []).forEach((x, n) => { const a = +x.amt || 0; if (!a) return; if (x.kind === 'ded') extraDed.push({label: x.name || 'Potongan', amt: a});
     else extra.push({k: 'o_' + n, label: x.name || 'Item', amt: a, f: x.kind === 'bonus' ? [0,0,0] : [0,0,1], grp: x.kind === 'allow' ? 'allow' : 'other'}); });
   const dayRate = e.foreign ? (+e.dayRate || 0) : 0,   /* gaji pokok bulanan termasuk hari off — dibahagi ikut hari sebulan; kadar harian hanya jika ditetapkan */ daysPaid = e.foreign ? ds.filter(d => d >= e.start && d <= TODAY && outletOn(e, d) === oid && (attCode(P, e, d) || 'W') === 'W' && !hol(d)).length : 0;
-  const x = payCalc({dayRate, daysPaid, basic: dayRate ? 0 : e.basic || 0, allow: 0, otExtra, extra, extraDed, travel: adj.travel || 0, incentive: adj.incentive || 0, bonus: adj.bonus || 0, attend, kpi: 0, adjust: adj.adjust || 0,
-    otH: Math.min((s.ot || 0) / 60, ds.length * (S.cfg.maxOT ?? 3)), rest, ph, upl: s.c.UPL, th: s.c.TH || 0, shortMin, lateMin, xh, hrs: hrsOf(e, R), otFixed: e.foreign ? (+e.otRate || R.otRateF || 0) : 0, alDays, dim, set, age: ageOf(e, end), lindung: e.lindung === 'Ya', otOk: otOkOf(e),
+  /* Pekerja asing: gaji ikut hari bekerja SAHAJA — hari off, cuti umum (tidak bekerja) & semua jenis cuti = UPL (pokok ÷ hari kalendar tempoh) */
+  const fNo = e.foreign && !dayRate ? ds.filter(d => inSvc(e, d) && outletOn(e, d) === oid && (attCode(P, e, d) || 'W') !== 'W').length : 0;
+  const x = payCalc({dayRate, daysPaid, fNo, basic: dayRate ? 0 : e.basic || 0, allow: 0, otExtra, extra, extraDed, travel: adj.travel || 0, incentive: adj.incentive || 0, bonus: adj.bonus || 0, attend, kpi: 0, adjust: adj.adjust || 0,
+    otH: Math.min((s.ot || 0) / 60, ds.length * (S.cfg.maxOT ?? 3)), rest, ph, upl: e.foreign && !dayRate ? fNo : s.c.UPL, th: e.foreign && !dayRate ? 0 : (s.c.TH || 0), shortMin, lateMin, xh, hrs: hrsOf(e, R), otFixed: e.foreign ? (+e.otRate || R.otRateF || 0) : 0, alDays, dim, set, age: ageOf(e, end), lindung: e.lindung === 'Ya', otOk: otOkOf(e),
     pcb: adj.pcb || 0, advance: adj.advance || 0, other: adj.other || 0, prorateDays}, R, S.items || ITEMS0);
   if (adj.noPay && canNoPay(P, e)) { const stK = ['kwsp','perkeso','sip','lindung'], rmv = x.D.filter(d => stK.includes(d.k)).reduce((t, d) => t + d.amt, 0), dedRest = r2x(x.ded - rmv);
     x.D = x.D.filter(d => !stK.includes(d.k)); const np = r2x(x.gross - dedRest); if (np > 0) x.D.push({k: 'nopay', label: 'Gaji tidak dibayar (resign)' + (adj.noPayWhy ? ': ' + adj.noPayWhy : ''), amt: np});
@@ -2283,9 +2285,9 @@ function payItemSheet(eid){
     <details class="sec"><summary>📄 Slip gaji penuh</summary><div class="slip" style="padding:12px;max-width:none">${payLines(p)}</div></details>
     <details class="sec" open><summary>💰 Gaji pokok & jam kerja</summary>
       <div class="g2">${ed ? `<label class="f">Gaji pokok (RM sebulan)<input name="basic" type="number" step="0.01" inputmode="decimal" value="${e.basic || ''}" placeholder="asal ikut pangkat: ${basicDef(e) || '—'}"></label>` : `<label class="f">Gaji pokok<input disabled value="${rm(e.basic || 0)}"></label>`}${f('hrsDay', 'Jam kerja biasa sehari', e.hrsDay, `ikut pangkat: ${hrsOf({...e, hrsDay: 0}, p.R)} jam`)}</div>
-      ${e.foreign ? `<div class="g2">${f('dayRate', 'Gaji harian (RM sehari)', e.dayRate, 'kosong = gaji bulanan (termasuk hari off)')}${f('otRate', 'Kadar OT (RM sejam)', e.otRate, `auto: RM${p.R.otRateF}`)}</div>` : ''}
+      ${e.foreign ? `<div class="g2">${f('dayRate', 'Gaji harian (RM sehari)', e.dayRate, 'kosong = gaji bulanan, dibayar ikut hari bekerja')}${f('otRate', 'Kadar OT (RM sejam)', e.otRate, `auto: RM${p.R.otRateF}`)}</div>` : ''}
       <div class="g2"><label class="f">Layak OT<select name="otOk" ${ed?'':'disabled'}><option value="1">Ya</option><option value="0" ${!otOkOf(e)?'selected':''}>Tidak${posRole(e)==='sv' && !e.otSet ? ' (asal SV)' : ''}</option></select></label><div class="note" style="align-self:end;padding-bottom:8px">Rehat: ${brkOf(e) === 60 ? '1 jam (syif 8 jam)' : '1 jam 30 minit (syif 12 jam)'} · ${e.foreign ? 'asing — tiada KWSP / PERKESO' : 'lokal — KWSP, PERKESO, SIP'}</div></div>
-      ${ed ? `<div class="note" style="margin:6px 0 4px">Isi pantas ikut pakej jawatan (Tetapan › Pakej gaji)${e.pkg ? ` · sekarang: <b>${esc(pkgs()[e.pkg]?.name || e.pkg)}</b>` : ''}:</div><div class="pkg">${Object.entries(pkgs()).filter(([, x]) => !!x.foreign === !!e.foreign).map(([k, x]) => `<button type="button" class="btn sm${pkgFor(e) === k ? ' pri' : ''}" data-act="pkgApply" data-e="${e.id}" data-k="${k}">${x.name}</button>`).join('')}</div>` : ''}
+      ${ed ? `<div class="note" style="margin:6px 0 4px">Isi pantas ikut pakej jawatan (Tetapan › Pakej gaji)${e.pkg ? ` · sekarang: <b>${esc(pkgs()[e.pkg]?.name || e.pkg)}</b>` : ''}:</div><div class="pkg" style="margin-bottom:6px"><button type="button" class="btn sm${e.foreign ? '' : ' pri'}" data-act="payForeign" data-e="${e.id}" data-v="0">Staf lokal · Akta (hari off berbayar)</button><button type="button" class="btn sm${e.foreign ? ' pri' : ''}" data-act="payForeign" data-e="${e.id}" data-v="1">Staf asing · bayar ikut hari bekerja</button></div><div class="pkg">${PKG_ORD.map(k => [k, pkgs()[k]]).filter(([, x]) => x && !x.hide && !!x.foreign === !!e.foreign).map(([k, x]) => `<button type="button" class="btn sm${pkgFor(e) === k ? ' pri' : ''}" data-act="pkgApply" data-e="${e.id}" data-k="${k}">${x.name}</button>`).join('')}</div>` : ''}
       ${(e0.payHist || []).length > 1 ? `<div class="note" style="padding:6px 0 0">Gaji bertarikh: ${e0.payHist.filter(h => h.from !== '0000-00').slice(-4).map(h => `${periodLabel(h.from)} → ${rm(h.v.basic || 0)}`).join(' · ')}</div>` : ''}
       ${(e.incr||[]).length ? `<div class="note" style="padding:6px 0 0">Sejarah gaji: ${e.incr.slice(-3).map(x => `${fmtDate(x.at)} ${rm(x.from)} → ${rm(x.to)}`).join(' · ')}</div>` : ''}
     </details>
@@ -3258,13 +3260,17 @@ document.addEventListener('change', ev => {
 
 /* ---------- Pakej gaji & kerja khas ---------- */
 const PKG = {
-  staf:   {name:'Staf lokal', basic:1800, items:[['Elaun kehadiran penuh','allow','att',50]]},
-  sv:     {name:'Supervisor', basic:2500, hrs:8, items:[['Elaun perjalanan','allow','fixed',150],['Elaun telefon','allow','fixed',50],['Elaun KPI outlet','inc','kpi',300],['Insentif jualan','inc','salesKpi',0.07]]},
-  area:   {name:'Area manager', basic:3500, noOT:true, items:[]},
-  asv:    {name:'Asst supervisor', basic:1900, items:[['Elaun kehadiran penuh','allow','att',50],['Insentif jualan','inc','salesKpi',0.07]]},
-  asing:  {name:'Pekerja asing', foreign:true, basic:1700, items:[['Elaun kehadiran penuh','allow','att',50]]},
-  leader: {name:'Pekerja asing — leader', foreign:true, basic:1700, items:[['Elaun kehadiran penuh','allow','att',50],['Elaun leader','allow','fixed',200]]},
+  staf:   {name:'SC lokal', basic:1800, items:[['Elaun kehadiran penuh','allow','att',50]]},
+  asing:  {name:'SC asing', foreign:true, basic:1700, items:[['Elaun kehadiran penuh','allow','att',50]]},
+  trainer:{name:'Trainer lokal', basic:1900, items:[['Elaun kehadiran penuh','allow','att',50]]},
+  trainerF:{name:'Trainer asing', foreign:true, basic:1875, items:[['Elaun kehadiran penuh','allow','att',50]]},
+  sv:     {name:'SV (Supervisor)', basic:2500, hrs:8, items:[['Elaun perjalanan','allow','fixed',150],['Elaun telefon','allow','fixed',50],['Elaun KPI outlet','inc','kpi',300],['Insentif jualan','inc','salesKpi',0.07]]},
+  area:   {name:'AM (Area manager)', basic:3500, noOT:true, items:[]},
+  dm:     {name:'DM (Developer manager)', basic:3300, noOT:true, items:[['Elaun perjalanan','allow','fixed',400],['Elaun telefon','allow','fixed',50],['Performance bonus','inc','fixed',700]]},
+  asv:    {name:'ASV (Asst supervisor)', basic:1900, items:[['Elaun kehadiran penuh','allow','att',50],['Insentif jualan','inc','salesKpi',0.07]]},
+  leader: {name:'Pekerja asing — leader', hide:true, foreign:true, basic:1700, items:[['Elaun kehadiran penuh','allow','att',50],['Elaun leader','allow','fixed',200]]},
 };
+const PKG_ORD = ['asing','staf','trainerF','trainer','asv','sv','area','dm'];   // SC asing · SC lokal · trainer asing · trainer lokal · ASV · SV · AM · DM
 const pkgs = () => { const o = {}; Object.entries(PKG).forEach(([k, x]) => { const c = S.cfg?.pkg?.[k]; o[k] = c ? {...x, ...c, name: x.name, foreign: x.foreign} : x; }); return o; };
 const pkgFor = e => e.pkg || ({sv: 'sv', asv: 'asv', area: 'area'})[posRole(e)] || (e.foreign ? 'asing' : 'staf');
 const numIn = v => { const t = String(v ?? '').replace(/rm|%|,|\s/gi, ''); return t === '' ? NaN : +t; }; // terima "0.07%", "RM 1,200"
@@ -3273,6 +3279,12 @@ function pkgSet(e, key, P, cur){ const k = pkgs()[key]; if (!e || !k) return; co
   const pk = (k.items || []).map(([name, kind, type, value]) => ({id: uid(), kind, name, type, value})), pn = new Set(Object.values(pkgs()).flatMap(x => (x.items || []).map(y => String(y[0]).trim().toLowerCase())));
   const keep = (Array.isArray(cur) ? cur : (e.items || [])).filter(x => x && x.name && !pn.has(String(x.name).trim().toLowerCase())); // elaun tersuai dikekalkan; elaun dari mana-mana pakej (cth. pakej lama) diganti dengan pakej baru
   e.items = [...pk, ...keep]; e.allow = 0; e.kpiAllow = 0; e.pkg = key; payCommit(e, P, raw); }
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act=payForeign]'); if (!t) return; ev.v2done = true;
+  const e = emp(t.dataset.e); if (!e) return; const v = t.dataset.v === '1'; if (!!e.foreign === v) return;
+  e.foreign = v; logAct(`kategori gaji ${e.sys} → ${v ? 'pekerja asing (bayar ikut hari bekerja)' : 'lokal (Akta Kerja, hari off berbayar)'}`); save();
+  toast(v ? 'Staf asing — hari off, cuti umum & cuti dikira tidak bekerja' : 'Staf lokal — ikut Akta Kerja (hari off berbayar)'); render(); setTimeout(() => payItemSheet(e.id), 250);
+}, true);
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act=pkgApply]'); if (!t) return; ev.v2done = true;
   const e = emp(t.dataset.e), k = pkgs()[t.dataset.k]; if (!e || !k) return;
@@ -4043,7 +4055,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '83b53156b4ae';
+const AP_BUILD = 'c3d71bbc5ca3';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
