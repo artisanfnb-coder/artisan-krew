@@ -780,7 +780,7 @@ const noticeReq = e => noticeLvl(e) === 'mgr' ? (S.cfg?.noticeMgr ?? 30) : (S.cf
 const noticeTxt = e => noticeLvl(e) === 'mgr' ? `${noticeReq(e)} hari (SV / ASV / peringkat manager)` : `${noticeReq(e)} hari (staf)`;
 const quitSelf = e => ['Notis','Resign'].includes(e?.status);   // notis berhenti (berhenti sendiri) — tertakluk notis; 'Tamat' = diberhentikan / tamat kontrak (gaji penuh)
 const noticeInfo = e => { if (!e?.endDate || !e.noticeAt || !quitSelf(e)) return null; const served = Math.max(0, Math.round((Date.parse(e.endDate + 'T00:00') - Date.parse(e.noticeAt + 'T00:00')) / 864e5) + 1), req = noticeReq(e), short = Math.max(0, req - served);
-  const daily = e.foreign && +e.dayRate ? +e.dayRate : (+e.basic || 0) / 26; return {served, req, short, daily: r2(daily), amt: e.noticeWaive ? 0 : r2(short * daily), waive: !!e.noticeWaive}; };
+  const daily = e.foreign && +e.dayRate ? +e.dayRate : (+e.basic || 0) / 30; /* gaji sehari notis = pokok ÷ 30 (HR, 30 Dis 2026) */ return {served, req, short, daily: r2(daily), amt: e.noticeWaive ? 0 : r2(short * daily), waive: !!e.noticeWaive}; };
 const canNoPay = (P, e) => ended(e) && quitSelf(e) && e.endDate <= days(P).at(-1);
 const inSvc = (e, d) => d >= (e.start || '') && !(ended(e) && d > e.endDate);
 const staffIn = (P, oid) => cached(`si|${P}|${oid}`, () => staffInCalc(P, oid)).slice();
@@ -1900,7 +1900,7 @@ document.addEventListener('click', ev => {
   if (a === 'empResign') { const e = emp(id); dialog(`<h2>${ended(e) || !e.active ? 'Ubah tarikh berhenti' : 'Resign / tamat kerja'}</h2><p class="note" style="margin:0"><b>${esc(e.sys)}</b> · ${esc(e.pos)} · ${esc(outlet(curOutlet(e))?.name || '')}</p>
     <label class="f">Jenis<select name="st">${['Notis','Tamat'].map(v => `<option value="${v}" ${(e.status === 'Resign' ? 'Notis' : e.status) === v ? 'selected' : ''}>${({Notis:'Notis berhenti — pekerja berhenti sendiri (tertakluk notis)', Tamat:'Diberhentikan / tamat kontrak — dapat gaji penuh'})[v]}</option>`).join('')}</select></label>
     <div class="g2"><label class="f">Tarikh notis diberi<input type="date" name="nat" value="${e.noticeAt || TODAY}" required></label><label class="f">Hari terakhir kerja (notis akhir)<input type="date" name="end" value="${e.endDate || TODAY}" required></label></div>
-    <p class="note" style="margin:0"><b>Notis berhenti:</b> notis wajib <b>${noticeTxt(e)}</b> (staf 14 hari · SV, ASV & peringkat manager 30 hari). Kehadiran tetap dikira sehingga hari terakhir; notis tidak cukup → penolakan notis (hari kurang × gaji sehari = pokok ÷ 26) ditolak dari gaji akhir — berhenti tanpa notis cukup dikira seperti lari. <b>Diberhentikan / tamat kontrak:</b> tiada penolakan notis, gaji dibayar penuh hingga hari terakhir.</p>
+    <p class="note" style="margin:0"><b>Notis berhenti:</b> notis wajib <b>${noticeTxt(e)}</b> (staf 14 hari · SV, ASV & peringkat manager 30 hari). Kehadiran tetap dikira sehingga hari terakhir; notis tidak cukup → penolakan notis (hari kurang × gaji sehari = pokok ÷ 30) ditolak dari gaji akhir — berhenti tanpa notis cukup dikira seperti lari. <b>Diberhentikan / tamat kontrak:</b> tiada penolakan notis, gaji dibayar penuh hingga hari terakhir.</p>
     <label class="row note" style="margin:0"><input type="checkbox" name="nw" ${e.noticeWaive ? 'checked' : ''} style="width:20px;min-height:0"> Kecualikan penolakan notis (pejabat setuju lepaskan awal)</label><label class="f">Sebab<input name="why" required value="${esc(e.endWhy || '')}" placeholder="cth: sambung belajar"></label>
     <p class="note" style="margin:0">Pekerja diarkib selepas hari terakhir — rekod kehadiran & gaji kekal. Gaji akhir dikira prorata. Pastikan barang syarikat dipulangkan${e.assets?`: ${esc(e.assets)}`:''}.</p>`, fd => {
       if (!ended(e)) e.noticeBase = e.status || 'Aktif'; e.status = String(fd.get('st')); e.endDate = String(fd.get('end')); e.endWhy = String(fd.get('why')).trim(); e.noticeAt = String(fd.get('nat') || TODAY); e.noticeWaive = !!fd.get('nw');
@@ -2135,7 +2135,7 @@ function calcPay(P, e){
     const tag = it.type === 'att' ? (auto ? '' : ' (ada cuti — tidak layak)') : it.type === 'sales' || it.type === 'salesKpi' ? ` (${it.value}% × jualan ${rm(salesOf(P, oid))}${it.type === 'salesKpi' ? (k ? ` × KPI ${k.score}%${k.avg ? ` (purata ${k.n} outlet)` : ''}${k.score < (S.cfg.kpiMin ?? 75) ? ' — bawah minimum' : ''}` : ' · tiada skor KPI') : ''})` : it.type === 'kpi' || it.type === 'kpiPct' ? (k ? ` (KPI ${k.score}${k.avg ? `, purata ${k.n} outlet` : ''})` : ' (tiada skor KPI)') : '';
     itemRows.push({it, auto, off, amt: r2x(amt)});
     extra.push({k: 'x_' + it.id, label: it.name + tag, amt, qty: off ? 'tidak dibayar bulan ini' : '', f: [fixedAllow ? 1 : 0, 0, it.kind === 'allow' || it.kind === 'incentive' || ['kpi','kpiPct','sales','salesKpi'].includes(it.type) ? 1 : 0], grp: it.kind === 'allow' ? 'allow' : 'other'}); });   // KWSP & PERKESO/SIP: gaji pokok + elaun tetap sahaja; elaun KPI & insentif tidak dikira
-  { const ni = noticeInfo(e); if (ni && ni.amt > 0 && ds.includes(e.endDate)) extraDed.push({label: `Penolakan notis — kurang ${ni.short} hari (notis ${ni.served}/${ni.req} hari)`, amt: ni.amt}); }
+  { const ni = noticeInfo(e); if (ni && ni.amt > 0 && ds.includes(e.endDate)) extraDed.push({label: `Penolakan notis — kurang ${ni.short} hari × ${rm(ni.daily)} (notis ${ni.served}/${ni.req} hari · gaji sehari = pokok ÷ 30)`, amt: ni.amt}); }
   (adj.ded || []).forEach(x => { const a = +x.amt || 0; if (a) extraDed.push({label: `${DEDT[x.type] || 'Potongan'}${x.name && x.name !== DEDT[x.type] ? ': ' + x.name : ''}`, amt: a}); });
   (adj.one || []).forEach((x, n) => { const a = +x.amt || 0; if (!a) return; if (x.kind === 'ded') extraDed.push({label: x.name || 'Potongan', amt: a});
     else extra.push({k: 'o_' + n, label: x.name || 'Item', amt: a, f: x.kind === 'bonus' ? [0,0,0] : [0,0,1], grp: x.kind === 'allow' ? 'allow' : 'other'}); });
@@ -4042,7 +4042,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = 'bfd5a195fd86';
+const AP_BUILD = 'e6208bec1998';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
