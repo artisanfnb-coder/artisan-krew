@@ -780,7 +780,7 @@ const noticeReq = e => noticeLvl(e) === 'mgr' ? (S.cfg?.noticeMgr ?? 30) : (S.cf
 const noticeTxt = e => noticeLvl(e) === 'mgr' ? `${noticeReq(e)} hari (SV / ASV / peringkat manager)` : `${noticeReq(e)} hari (staf)`;
 const quitSelf = e => ['Notis','Resign'].includes(e?.status);   // notis berhenti (berhenti sendiri) — tertakluk notis; 'Tamat' = diberhentikan / tamat kontrak (gaji penuh)
 const noticeInfo = e => { if (!e?.endDate || !e.noticeAt || !quitSelf(e)) return null; const served = Math.max(0, Math.round((Date.parse(e.endDate + 'T00:00') - Date.parse(e.noticeAt + 'T00:00')) / 864e5) + 1), req = noticeReq(e), short = Math.max(0, req - served);
-  const dimN = days(periodOf(e.endDate) || TODAY.slice(0, 7)).length || 30, daily = e.foreign && +e.dayRate ? +e.dayRate : (+e.basic || 0) / dimN; /* gaji sehari notis = pokok ÷ hari kalendar tempoh gaji (29/30/31) */ return {served, req, short, daily: r2(daily), amt: e.noticeWaive ? 0 : r2(short * daily), waive: !!e.noticeWaive}; };
+  const dimN = days(periodOf(e.endDate) || TODAY.slice(0, 7)).length || 30, daily = e.foreign ? (+e.dayRate || (+e.basic || 0) / 26) : (+e.basic || 0) / dimN; /* gaji sehari notis = pokok ÷ hari kalendar tempoh gaji (29/30/31) */ return {served, req, short, daily: r2(daily), amt: e.noticeWaive ? 0 : r2(short * daily), waive: !!e.noticeWaive}; };
 const canNoPay = (P, e) => ended(e) && quitSelf(e) && e.endDate <= days(P).at(-1);
 const inSvc = (e, d) => d >= (e.start || '') && !(ended(e) && d > e.endDate);
 const staffIn = (P, oid) => cached(`si|${P}|${oid}`, () => staffInCalc(P, oid)).slice();
@@ -2017,7 +2017,7 @@ function payCalc(i, R, items = ITEMS0){
   const L = []; const add = (k, label, amt, qty) => { if (amt) L.push({k, label, amt: r2x(amt), qty, grp: GRP[k] || 'other'}); };
   let basic = i.basic || 0, allow = i.allow || 0;
   if (i.prorateDays != null && i.dim) { basic = basic / i.dim * i.prorateDays; allow = allow / i.dim * i.prorateDays; }
-  if (i.dayRate) add('basic', 'Gaji harian', i.dayRate * (i.daysPaid || 0), `${i.daysPaid || 0} hari bekerja × RM${r2x(i.dayRate)}`);
+  if (i.dayRate) add('basic', i.set === 'foreign' && !i.dayFixed ? 'Gaji pokok ikut hari bekerja' : 'Gaji harian', i.dayRate * (i.daysPaid || 0), `${i.daysPaid || 0} hari bekerja × RM${r2x(i.dayRate)}${i.set === 'foreign' && !i.dayFixed ? ` (pokok ÷ ${R.workDays})` : ''}`);
   else add('basic', 'Gaji pokok', basic, i.prorateDays != null ? `${i.prorateDays}/${i.dim} hari` : '');
   add('allow', 'Elaun tetap', allow);
   add('travel', 'Elaun perjalanan', i.travel || 0);
@@ -2140,11 +2140,11 @@ function calcPay(P, e){
   (adj.ded || []).forEach(x => { const a = +x.amt || 0; if (a) extraDed.push({label: `${DEDT[x.type] || 'Potongan'}${x.name && x.name !== DEDT[x.type] ? ': ' + x.name : ''}`, amt: a}); });
   (adj.one || []).forEach((x, n) => { const a = +x.amt || 0; if (!a) return; if (x.kind === 'ded') extraDed.push({label: x.name || 'Potongan', amt: a});
     else extra.push({k: 'o_' + n, label: x.name || 'Item', amt: a, f: x.kind === 'bonus' ? [0,0,0] : [0,0,1], grp: x.kind === 'allow' ? 'allow' : 'other'}); });
-  const dayRate = e.foreign ? (+e.dayRate || 0) : 0,   /* gaji pokok bulanan termasuk hari off — dibahagi ikut hari sebulan; kadar harian hanya jika ditetapkan */ daysPaid = e.foreign ? ds.filter(d => d >= e.start && d <= TODAY && outletOn(e, d) === oid && (attCode(P, e, d) || 'W') === 'W' && !hol(d)).length : 0;
+  const dayRate = e.foreign ? (+e.dayRate || (e.basic || 0) / R.workDays) : 0,   /* pekerja asing: kerja ada gaji, tak kerja tiada gaji — gaji sehari = pokok ÷ 26 (26 hari kerja + 4 off), dibayar × hari bekerja sebenar */   /* gaji pokok bulanan termasuk hari off — dibahagi ikut hari sebulan; kadar harian hanya jika ditetapkan */ daysPaid = e.foreign ? ds.filter(d => inSvc(e, d) && outletOn(e, d) === oid && (attCode(P, e, d) || 'W') === 'W' && !hol(d)).length : 0;
   /* Pekerja asing: gaji pokok = 26 hari bekerja (hari off tidak dibayar & tidak ditolak). Hanya hari tidak bekerja selain off (UPL, MC, EL, AL, PH, cuti khas…) ditolak = pokok ÷ 26 sehari */
-  const fNo = e.foreign && !dayRate ? ds.filter(d => inSvc(e, d) && outletOn(e, d) === oid && !['W','O'].includes(attCode(P, e, d) || 'W')).length : 0;
-  const x = payCalc({dayRate, daysPaid, fNo, basic: dayRate ? 0 : e.basic || 0, allow: 0, otExtra, extra, extraDed, travel: adj.travel || 0, incentive: adj.incentive || 0, bonus: adj.bonus || 0, attend, kpi: 0, adjust: adj.adjust || 0,
-    otH: Math.min((s.ot || 0) / 60, ds.length * (S.cfg.maxOT ?? 3)), rest, ph, upl: e.foreign && !dayRate ? fNo : s.c.UPL, th: e.foreign && !dayRate ? 0 : (s.c.TH || 0), shortMin, lateMin, xh, hrs: hrsOf(e, R), otFixed: e.foreign ? (+e.otRate || R.otRateF || 0) : 0, alDays, dim, set, age: ageOf(e, end), lindung: e.lindung === 'Ya', otOk: otOkOf(e),
+  const fNo = 0;
+  const x = payCalc({dayRate, dayFixed: !!+e.dayRate, daysPaid, fNo, basic: dayRate ? 0 : e.basic || 0, allow: 0, otExtra, extra, extraDed, travel: adj.travel || 0, incentive: adj.incentive || 0, bonus: adj.bonus || 0, attend, kpi: 0, adjust: adj.adjust || 0,
+    otH: Math.min((s.ot || 0) / 60, ds.length * (S.cfg.maxOT ?? 3)), rest, ph, upl: e.foreign ? 0 : s.c.UPL, th: e.foreign ? 0 : (s.c.TH || 0), shortMin, lateMin, xh, hrs: hrsOf(e, R), otFixed: e.foreign ? (+e.otRate || R.otRateF || 0) : 0, alDays, dim, set, age: ageOf(e, end), lindung: e.lindung === 'Ya', otOk: otOkOf(e),
     pcb: adj.pcb || 0, advance: adj.advance || 0, other: adj.other || 0, prorateDays}, R, S.items || ITEMS0);
   if (adj.noPay && canNoPay(P, e)) { const stK = ['kwsp','perkeso','sip','lindung'], rmv = x.D.filter(d => stK.includes(d.k)).reduce((t, d) => t + d.amt, 0), dedRest = r2x(x.ded - rmv);
     x.D = x.D.filter(d => !stK.includes(d.k)); const np = r2x(x.gross - dedRest); if (np > 0) x.D.push({k: 'nopay', label: 'Gaji tidak dibayar (resign)' + (adj.noPayWhy ? ': ' + adj.noPayWhy : ''), amt: np});
@@ -4055,7 +4055,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = 'a5194bb391b0';
+const AP_BUILD = '16ad2128f793';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
