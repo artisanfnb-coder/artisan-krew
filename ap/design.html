@@ -657,7 +657,7 @@ function migHolSt(){ if (!me() || LVL() < 3 || (S.cfg?.holStV || 0) >= 1) return
   (S.holidays || []).forEach(h => { if (!h.st && /negeri sembilan|n\.?\s*sembilan|yang di-?pertuan besar|israk/i.test(h.name)) { h.st = ['Negeri Sembilan']; n++; } });
   S.cfg = {...S.cfg, holStV: 1}; if (n) logAct(`cuti negeri: ${n} cuti ditanda Negeri Sembilan sahaja`); return true; }
 function migBasic(){ if (!me() || LVL() < 3 || !can('payroll')) return false; let n = 0; S.employees.forEach(e => { if (!e.active || (+e.basic || 0) > 0) return; const b = basicDef(e); if (!b) return; e.basic = b; (e.incr ||= []).push({at: TODAY, from: 0, to: b, by: 'asal ikut pangkat'}); n++; }); if (n) logAct(`isi gaji pokok asal ikut pangkat untuk ${n} pekerja`); return n > 0; }
-function migStat(){ if (!me() || LVL() < 3 || (S.cfg?.statV || 0) >= 2) return false; if (S.items) { const z = Object.fromEntries(ITEMS0.map(r => [r[0], r])); S.items.forEach(r => { if (z[r[0]]) { r[3] = z[r[0]][3]; r[4] = z[r[0]][4]; } }); } S.cfg = {...S.cfg, statV: 2}; logAct('KWSP: gaji pokok + OT; PERKESO/SIP: semua bayaran kecuali perjalanan & bonus'); return true; }
+function migStat(){ if (!me() || LVL() < 3 || (S.cfg?.statV || 0) >= 3) return false; if (S.items) { const z = Object.fromEntries(ITEMS0.map(r => [r[0], r])); S.items.forEach(r => { if (z[r[0]]) { r[3] = z[r[0]][3]; r[4] = z[r[0]][4]; } }); } S.cfg = {...S.cfg, statV: 3}; logAct('KWSP: pokok + elaun + insentif + bonus (tiada OT, tiada elaun perjalanan); PERKESO/SIP/LINDUNG: semua termasuk OT kecuali elaun perjalanan & bonus tahunan; kedua-dua tolak UPL, jam kurang & lewat'); return true; }
 function migOutletInfo(){ if (!me() || LVL() < 3) return false; let ch = false; S.outlets.forEach(o => { if (o.office) return; if (!o.area || o.area === 'Pejabat') { o.area = 'Negeri Sembilan'; ch = true; } if (!o.hours) { o.hours = '10:00 pagi – 10:00 malam'; ch = true; } if (!o.shift) { o.shift = '10:00'; ch = true; } }); return ch; }
 function migOffice(){
   if (!me() || LVL() < 3) return false; let ch = false;
@@ -2001,7 +2001,8 @@ function statutory(Wk, Wp, set, age, lindung, R){
   return {kwspEe:k.ee, kwspEr:k.er, socsoEe:pe, socsoEr:pr, sipEe:se, sipEr:sr, lindungEe:li, base:B};
 }
 // Item gaji: [kod, label, masuk kadar OT, kena KWSP, kena PERKESO/SIP]
-const ITEMS0 = [['xh','Kerja khas (luar waktu)',0,1,1],['basic','Gaji pokok',1,1,1],['allow','Elaun tetap',1,0,1],['travel','Elaun perjalanan',0,0,0],['ot','OT',0,1,1],['rest','Kerja hari rehat',0,1,1],['ph','Kerja PH',0,1,1],['incentive','Insentif',0,0,1],['kpi','Elaun KPI',0,0,1],['attend','Elaun kehadiran',0,0,1],['bonus','Bonus tahunan',0,0,0],['alpay','Baki AL dibayar',0,1,1],['adjust','Pelarasan',0,0,1]];
+const isTravel = n => /perjalanan|travel|mileage|minyak|petrol|\btol\b/i.test(String(n || ''));   // elaun perjalanan dikecualikan daripada KWSP & PERKESO (Akta KWSP s.2, Akta 4 s.2)
+const ITEMS0 = [['xh','Kerja khas (luar waktu)',0,0,1],['basic','Gaji pokok',1,1,1],['allow','Elaun tetap',1,1,1],['travel','Elaun perjalanan',0,0,0],['ot','OT',0,0,1],['rest','Kerja hari rehat',0,0,1],['ph','Kerja PH',0,0,1],['incentive','Insentif',0,1,1],['kpi','Elaun KPI',0,1,1],['attend','Elaun kehadiran',0,1,1],['bonus','Bonus tahunan',0,1,0],['alpay','Baki AL dibayar',0,1,1],['adjust','Pelarasan',0,1,1]];
 /* in: {basic, allow, travel, incentive, bonus, attend, adjust, otH, rest:[jam..], ph:[jam..], upl, th, shortMin, alDays, dim, set, age, lindung, otOk, pcb, advance, other, prorateDays}
    R: kadar (rateSet) */
 function payCalc(i, R, items = ITEMS0){
@@ -2033,7 +2034,7 @@ function payCalc(i, R, items = ITEMS0){
   const uplAmt = i.dayRate ? 0 : r2x(dDay * ((i.upl || 0) + (i.th || 0))), shortAmt = r2x(dHr / 60 * (i.shortMin || 0)), lateAmt = r2x(dHr / 60 * (i.lateMin || 0));
   const earn = L.reduce((t, x) => t + x.amt, 0);
   const sumFlag = idx => L.filter(x => x.f ? x.f[idx - 2] : F[x.k]?.[idx]).reduce((t, x) => t + x.amt, 0);
-  const Wk = sumFlag(3) - uplAmt - shortAmt - lateAmt, Wp = sumFlag(4);   // PERKESO, SIP & LINDUNG ikut jumlah pendapatan (sebelum tolak UPL / jam kurang / lewat) — arahan Pemilik 29 Dis 2026
+  const Wk = sumFlag(3) - uplAmt - shortAmt - lateAmt, Wp = sumFlag(4) - uplAmt - shortAmt - lateAmt;   // KWSP & PERKESO/SIP/LINDUNG: upah sebenar dibayar (tolak UPL, cuti tanpa gaji, jam kurang & lewat) — arahan Pemilik 30 Dis 2026
   const st = statutory(Wk, Wp, i.set, i.age || 30, i.lindung, R);
   const gross = r2x(earn - uplAmt - shortAmt - lateAmt);
   if (uplAmt) D.push({k:'upl', label: i.fNo != null && i.set === 'foreign' ? `Tidak bekerja ${i.upl || 0} hari (UPL, MC, EL, AL, PH & cuti lain) × pokok ÷ ${R.workDays}` : `UPL / TH ${(i.upl||0)+(i.th||0)} hari`, amt: uplAmt});
@@ -2130,11 +2131,11 @@ function calcPay(P, e){
     if (fixedAllow && !off && prorateDays != null) amt = amt / dim * prorateDays;
     const tag = it.type === 'att' ? (partAtt ? ' (tidak cukup sebulan kerja — tidak layak)' : auto ? '' : ' (ada cuti — tidak layak)') : it.type === 'sales' || it.type === 'salesKpi' ? ` (${it.value}% × jualan ${rm(salesOf(P, oid))}${it.type === 'salesKpi' ? (k ? ` × KPI ${k.score}%${k.avg ? ` (purata ${k.n} outlet)` : ''}${k.score < (S.cfg.kpiMin ?? 75) ? ' — bawah minimum' : ''}` : ' · tiada skor KPI') : ''})` : it.type === 'kpi' || it.type === 'kpiPct' ? (k ? ` (KPI ${k.score}${k.avg ? `, purata ${k.n} outlet` : ''})` : ' (tiada skor KPI)') : '';
     itemRows.push({it, auto, off, amt: r2x(amt)});
-    extra.push({k: 'x_' + it.id, label: it.name + tag, amt, qty: off ? 'tidak dibayar bulan ini' : '', f: [fixedAllow ? 1 : 0, 0, it.kind === 'allow' || it.kind === 'incentive' || ['kpi','kpiPct','sales','salesKpi'].includes(it.type) ? 1 : 0], grp: it.kind === 'allow' ? 'allow' : 'other'}); });   // KWSP & PERKESO/SIP: gaji pokok + elaun tetap sahaja; elaun KPI & insentif tidak dikira
+    extra.push({k: 'x_' + it.id, label: it.name + tag, amt, qty: off ? 'tidak dibayar bulan ini' : '', f: [fixedAllow ? 1 : 0, isTravel(it.name) ? 0 : 1, isTravel(it.name) ? 0 : 1], grp: it.kind === 'allow' ? 'allow' : 'other'}); });   // KWSP: semua kecuali OT & elaun perjalanan; PERKESO/SIP: semua kecuali elaun perjalanan & bonus tahunan
   { const ni = noticeInfo(e); if (ni && ni.amt > 0 && ds.includes(e.endDate)) extraDed.push({label: `Penolakan notis — kurang ${ni.short} hari × ${rm(ni.daily)} (notis ${ni.served}/${ni.req} hari · gaji sehari = pokok ÷ ${days(periodOf(e.endDate)).length} hari)`, amt: ni.amt}); }
   (adj.ded || []).forEach(x => { const a = +x.amt || 0; if (a) extraDed.push({label: `${DEDT[x.type] || 'Potongan'}${x.name && x.name !== DEDT[x.type] ? ': ' + x.name : ''}`, amt: a}); });
   (adj.one || []).forEach((x, n) => { const a = +x.amt || 0; if (!a) return; if (x.kind === 'ded') extraDed.push({label: x.name || 'Potongan', amt: a});
-    else extra.push({k: 'o_' + n, label: x.name || 'Item', amt: a, f: x.kind === 'bonus' ? [0,0,0] : [0,0,1], grp: x.kind === 'allow' ? 'allow' : 'other'}); });
+    else extra.push({k: 'o_' + n, label: x.name || 'Item', amt: a, f: x.kind === 'bonus' ? [0,1,0] : isTravel(x.name) ? [0,0,0] : [0,1,1], grp: x.kind === 'allow' ? 'allow' : 'other'}); });
   const dayRate = e.foreign ? (+e.dayRate || (e.basic || 0) / R.workDays) : 0,   /* pekerja asing: kerja ada gaji, tak kerja tiada gaji — gaji sehari = pokok ÷ 26 (26 hari kerja + 4 off), dibayar × hari bekerja sebenar */   /* gaji pokok bulanan termasuk hari off — dibahagi ikut hari sebulan; kadar harian hanya jika ditetapkan */ daysPaid = e.foreign ? ds.filter(d => inSvc(e, d) && outletOn(e, d) === oid && (attCode(P, e, d) || 'W') === 'W' && !hol(d)).length : 0;
   /* Pekerja asing: gaji pokok = 26 hari bekerja (hari off tidak dibayar & tidak ditolak). Hanya hari tidak bekerja selain off (UPL, MC, EL, AL, PH, cuti khas…) ditolak = pokok ÷ 26 sehari */
   const fNo = 0;
