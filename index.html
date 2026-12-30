@@ -2124,16 +2124,17 @@ function calcPay(P, e){
   const shortMin = Object.entries(r.daily).filter(inP).reduce((t, [, x]) => t + (x.short || 0), 0);
   const lateDays = Object.entries(r.daily).filter(inP).filter(([, x]) => x.late > 0).length, lateAuto = Object.entries(r.daily).filter(inP).reduce((t, [, x]) => t + (x.late || 0), 0);
   const lateMin = adj.lateMin ?? lateAuto, xh = Object.entries(r.xh || {}).filter(inP).reduce((t, [, x]) => t + (+x.h || 0), 0);
-  const attend = R.attend && !s.late && !lateDays ? R.attend : 0;
   const first = ds[0], last = ds.at(-1);
   let prorateDays = null; if (e.start > first && e.start <= last) prorateDays = ds.filter(d => d >= e.start).length;
   if (e.endDate && e.endDate >= first && e.endDate < last) prorateDays = ds.filter(d => d >= (e.start > first ? e.start : first) && d <= e.endDate).length;
+  const attend = R.attend && !s.late && !lateDays && prorateDays == null ? R.attend : 0;
   const alDays = 0 /* baki AL tidak dibayar & tidak dibawa ke hadapan — semua luput */, set = e.foreign ? 'foreign' : 'local';
   const ov = adj.ov || {}, its = itemsOf(e), extra = [], extraDed = [], itemRows = []; let otExtra = 0, offN = 0;
   its.forEach(it => { const auto = r2x(itemAmt(it, P, oid, e)), off = !!ov[it.id]?.off, fixedAllow = it.kind === 'allow' && it.type === 'fixed';
-    let amt = off ? 0 : auto; if (off) offN++;
+    const partAtt = it.type === 'att' && prorateDays != null;   // elaun kehadiran penuh: tidak layak jika tidak cukup sebulan kerja (masuk / berhenti pertengahan tempoh)
+    let amt = off || partAtt ? 0 : auto; if (off) offN++;
     if (fixedAllow && !off && prorateDays != null) amt = amt / dim * prorateDays;
-    const tag = it.type === 'att' ? (auto ? '' : ' (ada cuti — tidak layak)') : it.type === 'sales' || it.type === 'salesKpi' ? ` (${it.value}% × jualan ${rm(salesOf(P, oid))}${it.type === 'salesKpi' ? (k ? ` × KPI ${k.score}%${k.avg ? ` (purata ${k.n} outlet)` : ''}${k.score < (S.cfg.kpiMin ?? 75) ? ' — bawah minimum' : ''}` : ' · tiada skor KPI') : ''})` : it.type === 'kpi' || it.type === 'kpiPct' ? (k ? ` (KPI ${k.score}${k.avg ? `, purata ${k.n} outlet` : ''})` : ' (tiada skor KPI)') : '';
+    const tag = it.type === 'att' ? (partAtt ? ' (tidak cukup sebulan kerja — tidak layak)' : auto ? '' : ' (ada cuti — tidak layak)') : it.type === 'sales' || it.type === 'salesKpi' ? ` (${it.value}% × jualan ${rm(salesOf(P, oid))}${it.type === 'salesKpi' ? (k ? ` × KPI ${k.score}%${k.avg ? ` (purata ${k.n} outlet)` : ''}${k.score < (S.cfg.kpiMin ?? 75) ? ' — bawah minimum' : ''}` : ' · tiada skor KPI') : ''})` : it.type === 'kpi' || it.type === 'kpiPct' ? (k ? ` (KPI ${k.score}${k.avg ? `, purata ${k.n} outlet` : ''})` : ' (tiada skor KPI)') : '';
     itemRows.push({it, auto, off, amt: r2x(amt)});
     extra.push({k: 'x_' + it.id, label: it.name + tag, amt, qty: off ? 'tidak dibayar bulan ini' : '', f: [fixedAllow ? 1 : 0, 0, it.kind === 'allow' || it.kind === 'incentive' || ['kpi','kpiPct','sales','salesKpi'].includes(it.type) ? 1 : 0], grp: it.kind === 'allow' ? 'allow' : 'other'}); });   // KWSP & PERKESO/SIP: gaji pokok + elaun tetap sahaja; elaun KPI & insentif tidak dikira
   { const ni = noticeInfo(e); if (ni && ni.amt > 0 && ds.includes(e.endDate)) extraDed.push({label: `Penolakan notis — kurang ${ni.short} hari × ${rm(ni.daily)} (notis ${ni.served}/${ni.req} hari · gaji sehari = pokok ÷ ${days(periodOf(e.endDate)).length} hari)`, amt: ni.amt}); }
@@ -4055,7 +4056,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '16ad2128f793';
+const AP_BUILD = '850ab36d63a4';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
