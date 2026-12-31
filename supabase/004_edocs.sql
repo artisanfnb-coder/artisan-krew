@@ -18,6 +18,15 @@ begin   -- terima masa peranti jika dekat dengan masa pelayan; jika tidak guna m
   return to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
 exception when others then return to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
 end $$;
+create or replace function public.ap_ed_miss(p_tpl text, p_vals jsonb, p_e jsonb, p_pic text) returns text language sql stable security definer set search_path to 'public' as $$
+  -- maklumat wajib yang belum lengkap sebelum kontrak boleh diterima & ditandatangani
+  select string_agg(l, ', ' order by n) from (
+    select n, l, k, coalesce(nullif(trim(p_vals->>k), ''), trim(p_e->>k), '') v from unnest(
+      array['full','ic','gender','marital','phone','addr','kin','kinRel','kinPhone','bank','acc','bankHolder'],
+      array['nama penuh','No. IC','jantina','status perkahwinan','No. telefon','alamat','nama waris','hubungan waris','telefon waris','bank','No. akaun','nama pemegang akaun']) with ordinality u(k, l, n)
+    union all select 99, 'gambar MyKad', 'img', case when exists (select 1 from public.ap_imgs where key = p_pic) then 'ada' else '' end) q
+  where v = '' or (k in ('phone','kinPhone') and length(regexp_replace(v, '\D', '', 'g')) < 9) or (k = 'ic' and p_tpl in ('sv1','asv1','crew1') and length(regexp_replace(v, '\D', '', 'g')) <> 12);
+$$;
 create or replace function public.ap_ed_save(p_item jsonb) returns void language plpgsql security definer set search_path to 'public' as $$
 declare c record; v jsonb; cur jsonb; it jsonb; e jsonb; nm text; rn text; own boolean; st0 text; st1 text := p_item->>'st'; need int; vals jsonb; oname text; t text;
   offk text[] := array['dt','start','brn','pos','b1','b2','b3','att','trv','tel','kpi','ins','np','nc','prev','svc','cdt','own','ownPos'];
@@ -55,9 +64,15 @@ begin
       end if;
       it := cur || jsonb_build_object('vals', vals, 'sigs', jsonb_strip_nulls(jsonb_build_object('emp', p_item->'sigs'->'emp', 'empA', p_item->'sigs'->'empA')));
       foreach t in array array['own','openAt','readAt','accAt'] loop if p_item ? t then it := it || jsonb_build_object(t, p_item->t); else it := it - t; end if; end loop;
+      if cur->>'tpl' = any(ktr) then
+        t := public.ap_ed_miss(cur->>'tpl', vals, e, coalesce(p_item->'pics'->>'ic', e->'docs'->'ic'->>'img'));
+        if t is not null then
+          if st1 = 'semak' then raise exception 'Maklumat wajib belum lengkap: %', t; end if;
+          it := (it - 'readAt' - 'accAt') || '{"sigs":{}}';   -- belum lengkap: kontrak belum boleh dibaca, diterima atau ditandatangani
+        end if;
+      end if;
       if st1 = 'semak' then
-        if cur->>'tpl' = any(ktr) and (coalesce(it->'sigs'->'emp'->>'img','') = '' or not p_item ? 'accAt' or coalesce(p_item->'pics'->>'ic','') = ''
-            or exists (select 1 from unnest(array['full','ic','phone','addr']) q where coalesce(trim(vals->>q),'') = '')) then raise exception 'Kontrak belum lengkap'; end if;
+        if cur->>'tpl' = any(ktr) and (coalesce(it->'sigs'->'emp'->>'img','') = '' or not p_item ? 'accAt' or coalesce(p_item->'pics'->>'ic','') = '') then raise exception 'Kontrak belum lengkap'; end if;
         it := (it - 'note') || jsonb_build_object('st', 'semak', 'subBy', nm, 'subAt', public.ap_ed_time(p_item->>'subAt'));
         if jsonb_typeof(p_item->'pics') = 'object' then it := it || jsonb_build_object('pics', p_item->'pics'); end if;
       end if;
@@ -82,7 +97,7 @@ begin
   else select jsonb_agg(case when x->>'id' = it->>'id' then it else x end order by n) into v from jsonb_array_elements(v) with ordinality q(x, n); end if;
   update public.ap_state set value = v, updated_at = now(), updated_by = auth.uid() where key = 'edocs';
 end $$;
-revoke all on function public.ap_ed_save(jsonb), public.ap_ed_list(jsonb,text,integer), public.ap_ed_img_ok(text,text,text,text,integer), public.ap_emp_lvl(text), public.ap_ed_time(text) from public, anon, authenticated;
+revoke all on function public.ap_ed_save(jsonb), public.ap_ed_list(jsonb,text,integer), public.ap_ed_img_ok(text,text,text,text,integer), public.ap_emp_lvl(text), public.ap_ed_time(text), public.ap_ed_miss(text,jsonb,jsonb,text) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.ap_can_write(p_key text)
  RETURNS boolean

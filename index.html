@@ -3892,7 +3892,7 @@ const edPiLeft = d => [...edPiK(d).filter(k => edPiReq(d, k) && edChk(d, k, edPi
 /* Notis ikut kontrak hanya bagi pekerja yang kontraknya sudah diluluskan dalam app */
 const edHasKt = e => !!e && edAll().some(d => d.emp === e.id && d.st === 'lulus' && edKt(d));
 const edSigned = d => edNeed(d).filter(k => k.startsWith('sig:')).every(k => edHas(d, k));
-const edStep = d => !edKt(d) ? `${edNeed(d).length - edLeft(d).length}/${edNeed(d).length} ruang siap` : edPiLeft(d).length ? 'Maklumat peribadi belum lengkap' : edSigned(d) ? 'Sudah ditandatangani, belum dihantar' : 'Belum dibaca & ditandatangani';
+const edStep = d => !edKt(d) ? `${edNeed(d).length - edLeft(d).length}/${edNeed(d).length} ruang siap` : edPiLeft(d).length ? `🔒 ${edPiLeft(d).length} maklumat wajib belum lengkap` : edSigned(d) ? 'Sudah ditandatangani, belum dihantar' : 'Belum dibaca & ditandatangani';
 function edChk(d, k, x){   // semak satu nilai: {v} atau {e: sebab}
   const [, t, opts, up] = edDef(k); x = String(x || '').replace(/\s+/g, ' ').trim(); if (up) x = x.toUpperCase();
   if (!x) return edPiReq(d, k) ? {e:'Ruang ini wajib diisi'} : {v:''};
@@ -3982,7 +3982,7 @@ function edPiPaint(d, g){
   const one = k => { const [l, t, o] = edDef(k), v = D[k] ?? (edPiV(d, k) || (k === 'bankHolder' ? edPiV(d, 'full') : '')), er = E[k], a = `data-pi="${k}" ${er ? 'aria-invalid="true"' : ''}`;
     return `<label class="f ${er ? 'er' : ''}">${esc(l)}${edPiReq(d, k) ? '' : ' (jika ada)'}${t === 'select' ? `<select ${a}><option value="">— pilih —</option>${o.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : t === 'area' ? `<textarea ${a} rows="3" maxlength="300">${esc(v)}</textarea>` : `<input ${a} type="${t === 'num' ? 'text' : t}" ${t === 'num' || k === 'ic' && !empIsF(emp(d.emp) || {}) ? 'inputmode="numeric"' : ''} maxlength="160" autocomplete="off" value="${esc(v)}">`}${er ? `<small>${esc(er)}</small>` : ''}</label>`; };
   const pic = (k, src, l) => `<label class="edic ${src ? 'ok' : k === 'icb' ? 'op' : ''} ${E['img:' + k] ? 'er' : ''}" data-k="img:${k}">${src ? `<img data-imgk="${esc(src)}" src="${imgSrc(src)}" alt="${l}"><small>Tekan untuk tukar gambar</small>` : `<span>📷 Ambil gambar ${l}</span>`}<input type="file" accept="image/*" data-edpic="${k}"></label>`;
-  p.innerHTML = `${d.st === 'pulang' && d.note ? `<div class="ednote"><b>Dipulangkan oleh ${esc(d.backBy || 'pengurusan')}</b>${esc(d.note)}</div>` : ''}<h2 style="margin-top:0">Maklumat peribadi</h2><p>${left.length ? 'Lengkapkan maklumat ini dahulu. Selepas lengkap, kontrak anda akan dibuka.' : 'Semak maklumat anda, kemudian buka kontrak.'}</p>${ED_PI.map(([h, L]) => `<h3>${h}</h3>${L.map(one).join('')}`).join('')}<h3>Gambar MyKad</h3>${pic('ic', ph, 'MyKad depan')}${E['img:ic'] ? `<small class="erm">${E['img:ic']}</small>` : ''}${pic('icb', pb, 'MyKad belakang (jika ada)')}`;
+  p.innerHTML = `${d.st === 'pulang' && d.note ? `<div class="ednote"><b>Dipulangkan oleh ${esc(d.backBy || 'pengurusan')}</b>${esc(d.note)}</div>` : ''}<h2 style="margin-top:0">Maklumat peribadi</h2><p>${left.length ? 'Kontrak hanya dibuka selepas semua maklumat wajib lengkap.' : 'Semak maklumat anda, kemudian buka kontrak.'}</p>${left.length ? `<div class="ednote"><b>🔒 ${left.length} maklumat wajib belum lengkap</b>${left.map(k => esc(k === 'img:ic' ? 'Gambar MyKad depan' : edDef(k)[0].replace(/ \(.*/, ''))).join(' · ')}</div>` : ''}${ED_PI.map(([h, L]) => `<h3>${h}</h3>${L.map(one).join('')}`).join('')}<h3>Gambar MyKad</h3>${pic('ic', ph, 'MyKad depan')}${E['img:ic'] ? `<small class="erm">${E['img:ic']}</small>` : ''}${pic('icb', pb, 'MyKad belakang (jika ada)')}`;
   g.querySelector('.edbot').hidden = false; g.querySelector('.edbot').innerHTML = '<button type="button" class="btn pri" data-act="edPiSave">Simpan & buka kontrak</button>'; sc.scrollTop = y;
 }
 function edPiSave(d, g){
@@ -4507,7 +4507,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '6fd058f50bc1';
+const AP_BUILD = 'c39456e8a937';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
