@@ -142,8 +142,16 @@ async function apAfterAuth(user){
   setTimeout(apLoadImgKeys, 400); setTimeout(() => apKpiPull(false), 1500); setTimeout(() => apPayPush(true), 8000);
 }
 // KPI HUB → Jualan bersih & KPI outlet (fungsi pelayan ap_kpi_pull; pelayan menghadkan kekerapan)
-async function apKpiPull(force){ try { if (!AP_READY) return null; const r = await sb.rpc('ap_kpi_pull', {p_force: !!force}); if (r.error) return {ok: false, msg: r.error.message}; if (r.data?.changed) apBgLoad(); return r.data; } catch (e) { return {ok: false, msg: String(e?.message || e)}; } }
+async function apKpiPull(force){ try { if (!AP_READY) return null; const r = await sb.rpc('ap_kpi_pull', {p_force: !!force}); if (r.error) return {ok: false, msg: r.error.message}; if (r.data?.src_at) window.apKpiAt = r.data.src_at; if (r.data?.changed) apBgLoad(); return r.data; } catch (e) { return {ok: false, msg: String(e?.message || e)}; } }
 window.apKpiPull = apKpiPull;
+// Butang "Tarik terkini": minta KPI HUB kira semula sekarang, tunggu krewSync baharu (≤ 60 s), kemudian muat angka
+window.apKpiRefresh = async () => { try { if (!AP_READY) return {ok: false, msg: 'belum log masuk'};
+  const q = await sb.rpc('ap_kpi_refresh'); if (q.error || !q.data?.ok) return {ok: false, msg: q.error?.message || q.data?.msg};
+  const req = +q.data.at, t0 = Date.now(); let last = null, ch = 0;
+  while (Date.now() - t0 < 60000) { await new Promise(z => setTimeout(z, 3000)); const p = await sb.rpc('ap_kpi_pull', {p_force: true}); if (p.error) continue; last = p.data; ch += +p.data?.changed || 0;
+    if (p.data?.src_at) window.apKpiAt = p.data.src_at; if (+p.data?.src_at >= req) { window.apKpiFresh = true; await apBgLoad(); return {ok: true, fresh: true, changed: ch, at: p.data.src_at}; } }
+  window.apKpiFresh = false; if (ch) await apBgLoad(); return {ok: true, fresh: false, changed: ch, at: last?.src_at}; } catch (e) { return {ok: false, msg: String(e.message || e)}; } };
+(async () => { for (let i = 0; i < 20 && !AP_READY; i++) await new Promise(z => setTimeout(z, 1000)); try { const r = await sb.rpc('ap_kpi_status'); if (r.data?.src_at) window.apKpiAt = +r.data.src_at; } catch {} })();
 // Sahkan akaun Pemilik (username + kata laluan) untuk tindakan sensitif, cth. buka kunci gaji
 window.apVerify = async (user, pw) => { try { const u = String(user || '').trim().toLowerCase(); if (!u || !pw || u !== String(me()?.user || '').toLowerCase()) return false; const lk = await sb.rpc('ap_lookup', {p: u}), uname = lk.data || u.split('@')[0]; const r = await sb.auth.signInWithPassword({email: apMail(uname), password: pw}); return !r.error; } catch { return false; } };
 // Kos gaji outlet → P&L KPI HUB (pejabat; hanya bila berubah)
