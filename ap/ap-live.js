@@ -3,7 +3,7 @@ const sb = window.supabase.createClient('__SB_URL__', '__SB_KEY__', {auth: {pers
 const apMail = u => `${String(u).toLowerCase()}@__SB_DOMAIN__`;
 let AP_VIEW = '', AP_WAIT = null, AP_OUTS = [], AP_EMPTY = false, AP_BOOTED = false, AP_READY = false, apSub = null, apQ = Promise.resolve(), apErrShown = 0;
 const AP_OBJ = {att:2, pay:2, sales:2, roster:2, status:1, payStatus:1, rosterSt:1, kpi:1, notes:1, roles:1, machSum:2};
-const AP_ARR = ['employees','users','outlets','leaves','transfers','acting'];
+const AP_ARR = ['employees','users','outlets','leaves','transfers','acting','edocs','docTpl'];
 const AP_WHOLE = ['holidays','shifts','rates','items','cfg','company','dupOk','logoutAt'];
 const AP_KEYS = [...Object.keys(AP_OBJ), ...AP_ARR, ...AP_WHOLE, 'log'];
 const AP_UI = ['theme','period','outletSel','brush','rbrush','rosterMonth','gview','setTab','docTab','repTab','slipSel','myRP','myRM'];
@@ -11,7 +11,7 @@ let apSnap = {}, apWhole = {}, apLogSeen = new WeakSet(), apImgSeen = {}, apPend
 
 function apBlank(){
   const b = seed();
-  Object.assign(b, {outlets:[], employees:[], users:[], sales:{}, att:{}, status:{}, pay:{}, payStatus:{}, leaves:[], transfers:[], roster:{}, rosterSt:{}, kpi:{}, log:[], notes:{}, acting:[], imgs:{}, me:null, docSeed:1, company:{name:'', docs:{}}});
+  Object.assign(b, {outlets:[], employees:[], users:[], sales:{}, att:{}, status:{}, pay:{}, payStatus:{}, leaves:[], transfers:[], edocs:[], docTpl:[], roster:{}, rosterSt:{}, kpi:{}, log:[], notes:{}, acting:[], imgs:{}, me:null, docSeed:1, company:{name:'', docs:{}}});
   b.rosterMonth = TODAY.slice(0,7); b.period = periodOfBlank(b);
   try { Object.assign(b, JSON.parse(localStorage.getItem('ap-ui') || '{}')); } catch {}
   return b;
@@ -27,13 +27,14 @@ function apTake(){ // ambil gambaran semasa sebagai "sudah disegerak"
 function apOp(fn, args){ apPend++; apGen++; apQ = apQ.then(async () => { const r = await sb.rpc(fn, args); if (r.error) { apLastJ = ''; apNeedLoad = true; } if (r.error && Date.now() - apErrShown > 4000) { apErrShown = Date.now(); toast('Tidak disimpan ke pelayan: ' + r.error.message); } }).catch(() => {}).finally(() => { apPend--; }); }
 function apSync(){
   if (!AP_READY || !S.me) return;
+  Object.entries(S.imgs || {}).forEach(([k, v]) => { if (/^(sg|ek)/.test(k) && v && v !== 'lazy' && apImgSeen[k] !== v) { apImgSeen[k] = v; apOp('ap_put_img', {p_key:k, p_data:v}); } });
   const staff = app() === 'staff', myE = me()?.emp;
   for (const k of Object.keys(AP_OBJ)) { const w = apJ(S[k]); if (w === apWhole[k]) continue; apWhole[k] = w; const cur = apFlat(k, S[k]), old = apSnap[k] || new Map();
     if (!staff) { cur.forEach((j, p) => { if (old.get(p) !== j) apOp('ap_set', {p_key:k, p_path:JSON.parse(p), p_val:JSON.parse(j)}); }); old.forEach((j, p) => { if (!cur.has(p)) apOp('ap_set', {p_key:k, p_path:JSON.parse(p), p_val:null}); }); }
     apSnap[k] = cur; }
   for (const k of AP_ARR) { const cur = apIdMap(S[k]), old = apSnap[k] || new Map();
-    cur.forEach((j, id) => { if (old.get(id) === j) return; const it = JSON.parse(j); if (staff && !((k === 'leaves' && it.emp === myE) || (k === 'employees' && it.id === myE))) return; apOp('ap_upsert', {p_key:k, p_item:it}); });
-    if (!staff) old.forEach((j, id) => { if (!cur.has(id)) apOp('ap_remove', {p_key:k, p_id:id}); });
+    cur.forEach((j, id) => { if (old.get(id) === j) return; const it = JSON.parse(j); if (staff && !((k === 'leaves' && it.emp === myE) || (k === 'employees' && it.id === myE) || (k === 'edocs' && it.emp === myE))) return; apOp('ap_upsert', {p_key:k, p_item:it}); });
+    if (!staff && k !== 'edocs') old.forEach((j, id) => { if (!cur.has(id)) apOp('ap_remove', {p_key:k, p_id:id}); });
     apSnap[k] = cur; }
   for (const k of AP_WHOLE) { const j = apJ(S[k]); if (apSnap[k] !== j && !staff) apOp('ap_put', {p_key:k, p_val:S[k]}); apSnap[k] = j; }
   const nl = (S.log || []).filter(x => !apLogSeen.has(x)); if (nl.length) { nl.forEach(x => apLogSeen.add(x)); apOp('ap_log_add', {p_items:nl}); }
@@ -57,7 +58,7 @@ async function apLoad(withImgs, bg){
   apLastJ = j + rj;
   if (typeof cacheReset === 'function') cacheReset();
   const b = seed(), d = st.data || {};
-  AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes','sales'].includes(k) ? {} : b[k]); });
+  AP_KEYS.forEach(k => { S[k] = d[k] !== undefined ? d[k] : (['outlets','employees','users','leaves','transfers','log','acting','edocs','docTpl'].includes(k) ? [] : ['att','status','pay','payStatus','roster','rosterSt','kpi','notes','sales'].includes(k) ? {} : b[k]); });
   S.company ||= {name:'', docs:{}};
   S.regs = rq.error ? [] : (rq.data || []);
   apTake(); if (apCheckKick()) return true;
@@ -71,14 +72,14 @@ async function apLoadImgKeys(){
   try {
     if (apImgMode !== 'full') { const r = await sb.rpc('ap_img_keys'); if (!r.error) { apImgMode = 'lazy'; const keep = S.imgs || {}; S.imgs = {}; (r.data || []).forEach(k => { const v = keep[k]; S.imgs[k] = v && v !== 'lazy' ? v : 'lazy'; }); apRerender(); return; } apImgMode = 'full'; }
     const im = await sb.rpc('ap_get_imgs'); if (!im.error) { S.imgs = im.data || {}; Object.entries(S.imgs).forEach(([k, v]) => apImgSeen[k] = v); apRerender(); }
-    if (typeof can === 'function' && (can('manage_staff') || LVL() >= 2)) for (const [k, v] of Object.entries(S.imgs || {})) { if (typeof v !== 'string' || v.length < 400000) continue; const sm = await apShrinkData(v); if (sm && sm.length < v.length * .7) { S.imgs[k] = sm; apSync(); await new Promise(r => setTimeout(r, 300)); } }
+    if (typeof can === 'function' && (can('manage_staff') || LVL() >= 2)) for (const [k, v] of Object.entries(S.imgs || {})) { if (typeof v !== 'string' || v.length < 400000 || /^(sg|ek)/.test(k)) continue; const sm = await apShrinkData(v); if (sm && sm.length < v.length * .7) { S.imgs[k] = sm; apSync(); await new Promise(r => setTimeout(r, 300)); } }
   } catch {}
 }
 const apImgWait = {};
 window.apFetchImg = k => apImgWait[k] ||= (async () => {
   try { const r = await sb.rpc('ap_get_img', {p_key: k}); if (r.error || !r.data) return;
     let v = r.data; apImgSeen[k] = v; S.imgs[k] = v; document.querySelectorAll(`img[data-imgk="${CSS.escape(k)}"]`).forEach(i => i.src = v);
-    if (v.length > 400000 && typeof can === 'function' && (can('manage_staff') || LVL() >= 2)) { const sm = await apShrinkData(v); if (sm && sm.length < v.length * .7) { S.imgs[k] = sm; apSync(); } }
+    if (v.length > 400000 && !/^(sg|ek)/.test(k) && typeof can === 'function' && (can('manage_staff') || LVL() >= 2)) { const sm = await apShrinkData(v); if (sm && sm.length < v.length * .7) { S.imgs[k] = sm; apSync(); } }
   } finally { delete apImgWait[k]; }
 })();
 const apShrinkData = src => new Promise(res => { const im = new Image(); im.onload = () => { const k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', .9)); }; im.onerror = () => res(null); im.src = src; });

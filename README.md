@@ -38,6 +38,13 @@ Kemas kini versi: simpan HTML prototaip → `python3 ap/build.py --from prototai
 - **App Staf:** data sendiri sahaja (profil, kehadiran, cuti, slip). Rakan sekerja hanya nama, jawatan & roster. Boleh mohon cuti (status menunggu), hantar sijil MC, kemas kini maklumat hubungan & dokumen sendiri.
 - **App Supervisor & Pejabat:** baca semua data; ubah pengguna/peranan perlu kebenaran "Urus pengguna", kadar gaji perlu "Ubah formula gaji", pemangku perlu tahap Manager ke atas.
 
+## Kontrak & borang digital
+
+- Skrin: Dokumen → Kontrak (pejabat), Dokumen saya (pekerja). Data: kunci `edocs` & `docTpl` dalam `ap_state`; tandatangan & salinan MyKad dalam `ap_imgs` (`sg…`, `ek…`).
+- Peraturan di pelayan: `supabase/004_edocs.sql` (selamat dijalankan semula; jalankan selepas fail lain, dan semula jika fungsi `ap_upsert` / `ap_get_state` ditulis semula). Pekerja hanya nampak dokumen sendiri, tidak boleh ubah gaji/tarikh; hanya Pemilik meluluskan kontrak; kontrak lulus tidak boleh diubah.
+- SV & Area manager: 9 jam (7.5 jam kerja + 1.5 jam rehat) mulai kitaran 26 Dis 2026.
+- Prototaip tiada beberapa ciri live. Ubah `ap/design.html` terus; jangan ganti dengan prototaip penuh.
+
 ## Had semasa
 
 - Supervisor boleh membaca data gaji semua outlet melalui API (skrin hanya tunjuk outlet sendiri).
