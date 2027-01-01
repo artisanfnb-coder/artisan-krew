@@ -668,6 +668,18 @@ function migRecalc(){
     const ds = days(P), dl = Object.entries(r.daily).filter(([x]) => ds.includes(x)); r.late = dl.reduce((t, [, x]) => t + (x.late || 0), 0); r.ot = dl.reduce((t, [, x]) => t + (x.ot || 0), 0); }));
   S.cfg = {...S.cfg, calcV: 3}; if (n) logAct(`kira semula ${n} rekod punch (rehat tetap, waktu mula 10:00)`); return true;
 }
+/* Rekod punch sentiasa selari dengan jawatan & peraturan semasa: jika jawatan pekerja ditukar (cth. staf → SV) selepas fail mesin diimport, lewat / jam kerja / OT dikira semula.
+   Rekod yang diubah manual, menunggu kelulusan, atau dalam gaji yang sudah diluluskan / dibayar tidak disentuh. Dijalankan setiap kali dibuka (pejabat). */
+function migPunchSync(){
+  if (!me() || LVL() < 3) return false; let n = 0; const who = new Set();
+  Object.entries(S.att || {}).forEach(([P, recs]) => { const ds = days(P); if (!ds?.length) return; Object.entries(recs || {}).forEach(([eid, r]) => { const e = emp(eid); if (!e || !r?.daily) return;
+    if (['lulus','bayar'].includes(payStOf(P, payOutlet(P, e)).st)) return; let k = 0;
+    Object.entries(r.daily).forEach(([d, m]) => { if (!m || m.manual || m.pendOnly || m.edit || !/^\d\d:\d\d$/.test(m.in || '') || !/^\d\d:\d\d$/.test(m.out || '')) return;
+      const o = punchCalc(e, d, parseTime(m.in), parseTime(m.out)); if (o.late === m.late && o.work === m.work && o.ot === m.ot && o.brk === m.brk && (o.short || 0) === (m.short || 0)) return;
+      Object.assign(m, {late:o.late, brk:o.brk, work:o.work, ot:o.ot, short:o.short}); k++; });
+    if (k) { n += k; who.add(e.sys || e.full); const dl = Object.entries(r.daily).filter(([x]) => ds.includes(x)); r.late = dl.reduce((t, [, x]) => t + (x.late || 0), 0); r.ot = dl.reduce((t, [, x]) => t + (x.ot || 0), 0); } }); });
+  if (n) logAct(`kira semula ${n} rekod punch ikut jawatan semasa (${[...who].join(', ')})`); return n > 0;
+}
 /* Rekod SV & Area manager mulai 26 Dis 2026 dikira semula ikut 9 jam — sekali sahaja */
 function migW9(){
   if (!me() || LVL() < 3 || S.cfg?.w9) return false; let n = 0;
@@ -715,7 +727,7 @@ function migOffice(){
     logAct(`${e.sys}: ${RL(posRole(e))?.name || posRole(e)} dipindah ke Pejabat — roster & laporan sendiri`); });
   return ch;
 }
-function migrateStations(){ const a = migCfg(), b = migrateStations0(), d = migOffice(), c = [migRecalc(), migW9()].some(Boolean), f = migOutletInfo(), g = migBasic(), h = migStat(), i2 = migSvPkg(), i3 = migAsvPkg(), i4 = migAttPkg(), i5 = migHolSt(); return a || b || c || d || f || g || h || i2 || i3 || i4 || i5; }
+function migrateStations(){ const a = migCfg(), b = migrateStations0(), d = migOffice(), c = [migRecalc(), migW9(), migPunchSync()].some(Boolean), f = migOutletInfo(), g = migBasic(), h = migStat(), i2 = migSvPkg(), i3 = migAsvPkg(), i4 = migAttPkg(), i5 = migHolSt(); return a || b || c || d || f || g || h || i2 || i3 || i4 || i5; }
 function migrateStations0(){
   if (S.shifts && !S.shifts.some(x => /^(Pagi|Tengah|Malam|Penuh)/.test(x.name))) {
     const ren = {NS:['Nasi / pembantu dapur','Pembantu dapur'], HD:['Hidangan (makan di kedai)','Penyediaan makanan — makan di kedai'], BK:['Pembungkusan','Penyediaan makanan — bungkus']}; let ch = false;
@@ -1565,10 +1577,27 @@ function rosterPaper(M, oid){
 }
 function vMyRoster(){
   const e = myEmp(); if (!e) return '';
-  const oid = curOutlet(e), P = periodOf(TODAY) || S.period, w = offAt(e, TODAY);
-  return sHead('Jadual saya', `${esc(outlet(oid).name)} · ${periodLabel(P)} · off setiap ${w === null || w === undefined ? '—' : DAYF[w]}`) + `<div class="sbody">
-    <section class="card">${days(P).filter(d => inSvc(e, d) && d >= TODAY).map(d => { const k = attCode(P, e, d) || 'W';
-      return `<div class="lrow" style="${d===TODAY?'background:var(--soft);border-radius:8px;padding-inline:8px':''}"><span><b>${+d.slice(8)} ${MONTHS[+d.slice(5,7)-1].slice(0,3)}</b> <span class="mut">${DAYF[new Date(d+'T00:00').getDay()]}</span>${hol(d)?`<div class="warn" style="font-size:12px">${esc(hol(d))}</div>`:''}</span><span class="pill k-${k}">${k==='W'?'Kerja 10:00–22:00':esc(ATT_NAME[k] || k)}</span></div>`; }).join('') || '<p class="note">Tiada hari lagi dalam tempoh ini.</p>'}</section></div>`;
+  const P0 = periodOf(TODAY) || S.period, P = S.myRosP || P0, oid = curOutlet(e), w = offAt(e, TODAY), v = S.myRosV || 'day', ds = days(P);
+  const rk = d => S.roster?.[d.slice(0,7)]?.[e.id]?.[d], sh = d => { const x = shift(rk(d)); return x ? {t: `${x.start}–${x.end}`, n: x.name, c: x.color, id: x.id} : {t: '10:00–22:00', n: 'Kerja', c: '', id: ''}; };
+  const lbl = (d, k) => k === 'W' ? sh(d) : null, oName = d => outlet(outletOn(e, d))?.name?.replace(/^Artisan /, '') || '';
+  const pIdx = k => { const all = [...new Set([addD(days(P0)[0], -1), days(P0)[0], addD(days(P0).at(-1), 1)].map(periodOf).filter(Boolean))]; return all; };
+  const PS = pIdx(), nav = PS.length > 1 ? `<div class="seg" style="margin-bottom:10px">${PS.map(x => `<button type="button" aria-pressed="${x === P}" data-act="myRosP" data-p="${x}">${periodLabel(x)}</button>`).join('')}</div>` : '';
+  const tog = `<div class="seg" style="margin-bottom:10px"><button type="button" aria-pressed="${v === 'cal'}" data-act="myRosV" data-v="cal">📅 Kalender</button><button type="button" aria-pressed="${v === 'day'}" data-act="myRosV" data-v="day">📋 Hari</button></div>`;
+  let body;
+  if (v === 'cal') {
+    const lead = (new Date(ds[0] + 'T00:00').getDay() + 6) % 7, r = recOf(P, e.id);
+    const cells = Array(lead).fill('<div class="ec pad"></div>').concat(ds.map(d => {
+      if (!inSvc(e, d)) return `<div class="ec na"><span class="dn">${+d.slice(8)}</span></div>`;
+      const k = attCode(P, e, d) || 'W', x = lbl(d, k), m = r.daily[d], other = outletOn(e, d) !== oid;
+      return `<div class="ec k-${k} ${d === TODAY ? 'tdy' : ''} ${hol(d) ? 'hol' : ''}" title="${esc(hol(d) || '')}"${x && x.c ? ` style="box-shadow:inset 0 3px 0 ${x.c}"` : ''}><span class="dn">${+d.slice(8)}</span><span class="cl">${EC_LBL[k] || k}</span>${x ? `<span class="pt">${esc(x.t)}${x.id && x.id !== 'K' ? `<br>${esc(x.n)}` : ''}</span>` : ''}${other ? `<span class="pt">📍 ${esc(oName(d))}</span>` : ''}${m && d <= TODAY && (m.in || m.out) ? `<span class="pt">✓ ${esc(m.in || '—')}–${esc(m.out || '—')}</span>` : ''}</div>`; })).join('');
+    body = `<section class="card"><div class="ecw"><div class="ech">${['Isn','Sel','Rab','Kha','Jum','Sab','Ahd'].map(x => `<span>${x}</span>`).join('')}</div><div class="ecg">${cells}</div>
+      <p class="note" style="margin:6px 0 0">${periodRange(P)} · jadual ditetapkan oleh SV · ✓ = masa clock in / out sebenar</p></div></section>`;
+  } else {
+    const list = ds.filter(d => inSvc(e, d) && (P !== P0 || d >= TODAY));
+    body = `<section class="card">${list.map(d => { const k = attCode(P, e, d) || 'W', x = lbl(d, k), other = outletOn(e, d) !== oid;
+      return `<div class="lrow" style="${d === TODAY ? 'background:var(--soft);border-radius:8px;padding-inline:8px' : ''}"><span><b>${+d.slice(8)} ${MONTHS[+d.slice(5,7)-1].slice(0,3)}</b> <span class="mut">${DAYF[new Date(d+'T00:00').getDay()]}</span>${hol(d) ? `<div class="warn" style="font-size:12px">${esc(hol(d))}</div>` : ''}${other ? `<div class="mut" style="font-size:12px">📍 ${esc(oName(d))}</div>` : ''}</span><span class="pill k-${k}"${x && x.c ? ` style="box-shadow:inset 3px 0 0 ${x.c}"` : ''}>${x ? `${x.id && x.id !== 'K' ? esc(x.n) + ' ' : 'Kerja '}${esc(x.t)}` : esc(ATT_NAME[k] || k)}</span></div>`; }).join('') || '<p class="note">Tiada hari lagi dalam tempoh ini.</p>'}</section>`;
+  }
+  return sHead('Jadual saya', `${esc(outlet(oid).name)} · ${periodLabel(P)} · off setiap ${w === null || w === undefined ? '—' : DAYF[w]}`) + `<div class="sbody">${tog}${nav}${body}</div>`;
 }
 
 /* ============ Rekod kehadiran staf ============ */
@@ -1887,6 +1916,8 @@ document.addEventListener('click', ev => {
     logAct(`${{hantar:'hantar',sah:'sahkan',draf:'buka semula'}[n]} kehadiran ${outlet(S.outletSel).name} ${periodLabel(S.period)}`); save(); render();
     toast({hantar:'Dihantar — manager akan semak & kunci', sah:'Dikunci — gaji boleh dikira', draf:'Dibuka semula sebagai draf'}[n]); }
   if (a === 'kpiHubPull') { if (!window.apKpiPull) return toast('Segerak KPI HUB berjalan di app live'); toast('Menyegerak dengan KPI HUB…'); window.apKpiPull(true).then(r => toast(!r || r.ok === false ? 'Gagal segerak KPI HUB' + (r?.msg ? ': ' + r.msg : '') : r.changed ? `KPI HUB: ${r.changed} kemas kini` : 'KPI HUB: tiada perubahan')); return; }
+  if (a === 'myRosV') { S.myRosV = t.dataset.v; save(); render(); return; }
+  if (a === 'myRosP') { S.myRosP = t.dataset.p; save(); render(); return; }
   if (a === 'kpiHubNow') { if (!window.apKpiRefresh) return toast('Tarik KPI HUB berjalan di app live'); if (window.apKpiBusy) return; window.apKpiBusy = true; render(); toast('Meminta KPI HUB kira semula KPI & jualan…');
     window.apKpiRefresh().then(r => { window.apKpiBusy = false; render(); toast(!r || r.ok === false ? 'Gagal tarik KPI HUB' + (r?.msg ? ': ' + r.msg : '') : r.fresh ? `✓ Angka terkini KPI HUB${r.changed ? ` · ${r.changed} dikemas kini` : ' · tiada perubahan'}` : '⚠ KPI HUB tidak membalas — buka KPI HUB (Pemilik / Area Manager / Akauntan) dan tekan semula'); }); return; }
   if (a === 'kpiManual') { if (!isOwnerMe()) return toast('Pemilik sahaja'); const o = t.dataset.o, SP = (S.sales ||= {})[S.period] ||= {}, cur = SP[o];
