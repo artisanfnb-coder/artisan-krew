@@ -858,16 +858,19 @@ const SYS_START = '2026-11-26';   // tempoh pertama sistem (26 Nov – 25 Dis 20
 const isWorkDay = (P, e, d) => (attCode(P, e, d) || 'W') === 'W';
 const stOf = (P, oid) => ((S.status[P] ||= {})[oid] ||= {st:'draf'});
 const RV_ROLES = [['owner','P','Pemilik'],['area','A','Area manager'],['akaun','K','Akauntan']];
-const myRvRole = () => RV_ROLES.some(r => r[0] === me()?.role) ? me().role : null;
+/* gaji pejabat (peringkat manager) disemak Pemilik & Akauntan sahaja */
+const rvRoles = oid => outlet(oid)?.office || oid === 'pejabat' ? RV_ROLES.filter(r => r[0] !== 'area') : RV_ROLES;
+const rvTxt = oid => `${rvRoles(oid).length} pihak`;
+const myRvRole = oid => rvRoles(oid ?? S.outletSel).some(r => r[0] === me()?.role) ? me().role : null;
 const payRvOf = (P, oid, eid) => payStOf(P, oid).rv?.[eid] || {};
 const payRvStaff = (P, oid) => staffIn(P, oid).filter(e => payOutlet(P, e) === oid && payVisible(e));
-const payRvDone = (P, oid, eid) => RV_ROLES.every(([r]) => payRvOf(P, oid, eid)[r]);
+const payRvDone = (P, oid, eid) => rvRoles(oid).every(([r]) => payRvOf(P, oid, eid)[r]);
 const payRvProg = (P, oid) => { const L = payRvStaff(P, oid); return {n: L.filter(e => payRvDone(P, oid, e.id)).length, N: L.length}; };
-const rvDots = (P, oid, eid) => { const v = payRvOf(P, oid, eid); return `<span class="rvd">${RV_ROLES.map(([r, c, l]) => `<i class="${v[r] ? 'on' : ''}" title="${l}${v[r] ? ' — disemak ' + esc(v[r].by) + ' ' + fmtDate(v[r].at) : ' — belum semak'}">${c}</i>`).join('')}</span>`; };
+const rvDots = (P, oid, eid) => { const v = payRvOf(P, oid, eid); return `<span class="rvd">${rvRoles(oid).map(([r, c, l]) => `<i class="${v[r] ? 'on' : ''}" title="${l}${v[r] ? ' — disemak ' + esc(v[r].by) + ' ' + fmtDate(v[r].at) : ' — belum semak'}">${c}</i>`).join('')}</span>`; };
 function payRvCheck(P, oid){ const ps = payStOf(P, oid), pr = payRvProg(P, oid); if (!['hantar','mgr'].includes(ps.st) || !pr.N || pr.n < pr.N) return false;
-  ps.st = 'lulus'; ps.by = 'Semakan 3 pihak'; ps.at = TODAY; (ps.hist ||= []).push({st:'lulus', by:'Semakan 3 pihak (Pemilik, Area manager, Akauntan)', at:TODAY});
+  ps.st = 'lulus'; ps.by = 'Semakan ' + rvTxt(oid); ps.at = TODAY; (ps.hist ||= []).push({st:'lulus', by:`Semakan ${rvTxt(oid)} (${rvRoles(oid).map(x => x[2]).join(', ')})`, at:TODAY});
   const o = outlet(oid); if (o && !o.office) ((S.sales ||= {})[P] ||= {})[oid] = {...(S.sales[P][oid] || {}), frozen: true};
-  logAct(`gaji ${o?.name || oid} ${periodLabel(P)}: semua pekerja disemak 3 pihak — diluluskan & dikunci`); return true; }
+  logAct(`gaji ${o?.name || oid} ${periodLabel(P)}: semua pekerja disemak ${rvTxt(oid)} — diluluskan & dikunci`); return true; }
 async function ownerVerify(user, pw){ if (window.apVerify) return window.apVerify(user, pw); return user.trim().toLowerCase() === (me()?.user || '').toLowerCase() && pw === 'demo123'; }
 const PAY_AP = 3, PAY_CALC = () => LVL() >= 3 && ['owner','area'].includes(me()?.role), PAY_APR = () => LVL() >= 3;   // kira: pemilik & area manager · lulus: pejabat (pemilik, area, akauntan) — 3 orang
 const payStOf = (P, oid) => ((S.payStatus[P] ||= {})[oid] ||= {st:'draf'});
@@ -1904,10 +1907,10 @@ document.addEventListener('click', ev => {
     if (t.dataset.v === '1') { const why = prompt(`Sebab tidak bayar gaji ${e.sys} (${periodLabel(P)})?`, 'Resign tanpa notis / tidak hadir'); if (why == null) return; ad.noPay = true; ad.noPayWhy = why.trim(); logAct(`tidak bayar gaji ${e.sys} ${periodLabel(P)}: ${ad.noPayWhy}`); }
     else { delete ad.noPay; delete ad.noPayWhy; logAct(`bayar semula gaji ${e.sys} ${periodLabel(P)}`); }
     save(); closeSheet(dl); render(); toast(t.dataset.v === '1' ? `${e.sys}: gaji bulan ini tidak dibayar` : `${e.sys}: gaji dibayar semula`); setTimeout(() => payItemSheet(id), 260); return; }
-  if (a === 'payRv') { const P = S.period, oid = S.outletSel, ps = payStOf(P, oid), mr = myRvRole(); if (!mr) return toast('Hanya Pemilik, Area manager & Akauntan menyemak'); if (!['hantar','mgr'].includes(ps.st)) return toast('Gaji belum dihantar / sudah dikunci');
+  if (a === 'payRv') { const P = S.period, oid = S.outletSel, ps = payStOf(P, oid), mr = myRvRole(oid); if (!mr) return toast(rvRoles(oid).length < 3 ? 'Gaji pejabat disemak Pemilik & Akauntan sahaja' : 'Hanya Pemilik, Area manager & Akauntan menyemak'); if (!['hantar','mgr'].includes(ps.st)) return toast('Gaji belum dihantar / sudah dikunci');
     const e = emp(id), R = ((ps.rv ||= {})[id] ||= {}); if (t.dataset.v === '1') R[mr] = {by: me().name, at: TODAY}; else delete R[mr];
     logAct(`${t.dataset.v === '1' ? 'semak' : 'batal semak'} gaji ${e?.sys} ${periodLabel(P)} (${RV_ROLES.find(x => x[0] === mr)[2]})`); const done = payRvCheck(P, oid); save(); closeSheet(t.closest('dialog')); render();
-    if (done) toast(`${nShort(outlet(oid).name)}: semua pekerja disemak 3 pihak — gaji diluluskan & dikunci`); else { toast(t.dataset.v === '1' ? 'Disemak ✓' : 'Semakan dibatalkan'); const nx = payRvStaff(P, oid).find(x => !payRvOf(P, oid, x.id)[mr]); if (t.dataset.v === '1' && nx) setTimeout(() => payItemSheet(nx.id), 260); else setTimeout(() => payItemSheet(id), 260); } return; }
+    if (done) toast(`${nShort(outlet(oid).name)}: semua pekerja disemak ${rvTxt(oid)} — gaji diluluskan & dikunci`); else { toast(t.dataset.v === '1' ? 'Disemak ✓' : 'Semakan dibatalkan'); const nx = payRvStaff(P, oid).find(x => !payRvOf(P, oid, x.id)[mr]); if (t.dataset.v === '1' && nx) setTimeout(() => payItemSheet(nx.id), 260); else setTimeout(() => payItemSheet(id), 260); } return; }
   if (a === 'payUnlock') { if (me()?.role !== 'owner') return toast('Hanya Pemilik boleh buka kunci gaji');
     const dlg = dialog(`<h2>🔓 Buka kunci gaji ${periodLabel(S.period)}</h2><p class="note" style="margin:0">Semua cawangan dipulangkan ke draf. Semua semakan & kelulusan dibatalkan dan slip disembunyikan daripada pekerja. Sahkan dengan akaun Pemilik.</p><label class="f">Username<input name="u" autocomplete="username" required value="${esc(me().user || '')}"></label><label class="f">Kata laluan<input name="pw" type="password" autocomplete="current-password" required></label>`, fd => {
       const u = String(fd.get('u') || ''), pw = String(fd.get('pw') || ''); ownerVerify(u, pw).then(ok => { if (!ok) return toast('Username atau kata laluan salah');
@@ -2298,7 +2301,7 @@ function vPayroll(){
   const at = ps.st === 'mgr' ? 'hantar' : ps.st, idx = flow.findIndex(x => x[0] === at), apd = (ps.ap || []).some(x => x.by === me().name);
   const btn = [
     ps.st === 'draf' && PAY_CALC() ? `<button class="btn pri" data-act="paySubmit">Submit semua cawangan</button>` : '',
-    ['hantar','mgr'].includes(ps.st) ? `<span class="note" style="align-self:center">🔍 Disemak ${payRvProg(P, oid).n}/${payRvProg(P, oid).N} pekerja · 3 pihak</span>` : '',
+    ['hantar','mgr'].includes(ps.st) ? `<span class="note" style="align-self:center">🔍 Disemak ${payRvProg(P, oid).n}/${payRvProg(P, oid).N} pekerja · ${rvTxt(oid)}</span>` : '',
     ['hantar','mgr','lulus'].includes(ps.st) && me()?.role === 'owner' ? `<button class="btn" data-act="payUnlock">🔓 Buka kunci</button>` : '',
     ps.st === 'lulus' && can('pay') ? `<button class="btn pri" data-act="payPaid">Semak & rekod bayaran</button>` : '',
     ps.st === 'bayar' && can('pay') ? `<button class="btn" data-act="paySt" data-st="lulus">Batal rekod bayaran</button>` : '',
@@ -2309,7 +2312,7 @@ function vPayroll(){
   const OLk = myOutlets().filter(o => !o.office), totS = OLk.reduce((t, o) => t + salesOf(P, o.id), 0);
   const salesBtn = `<button class="btn sm salbtn" data-act="salesTog" aria-pressed="${!!S.salesOpen}" title="Jualan bersih & KPI outlet (ikut KPI HUB)">📊 Jualan & KPI${S.payAll ? '' : ` · <span class="mut">${k ? 'KPI ' + k.score : 'KPI —'} · ${rmK(salesOf(P, oid))}</span>`}</button>`;
   const tl = (() => { const cur = ps.st === 'draf' ? 0 : ps.st === 'bayar' ? 4 : idx + (ps.st === 'lulus' ? 1 : 0); const pr = payRvProg(P, oid), L = ['Kira gaji', `Disemak ${pr.n}/${pr.N}`, 'Diluluskan & dikunci', 'Dibayar'];
-    return `<div class="ptl" title="Pemilik / Area manager kira & Submit → Pemilik, Area manager & Akauntan buka gaji setiap pekerja & tekan Disemak → semua pekerja disemak 3 pihak = diluluskan & dikunci → Akauntan rekod bayaran">${L.map((l, i) => `<div class="pts ${i < cur ? 'done' : i === cur ? 'now' : ''}"><i>${i < cur ? '✓' : i + 1}</i><span>${l}</span></div>`).join('<b></b>')}</div>`; })();
+    return `<div class="ptl" title="Pemilik / Area manager kira & Submit → Pemilik, Area manager & Akauntan buka gaji setiap pekerja & tekan Disemak → semua pekerja disemak 3 pihak (gaji Pejabat: Pemilik &amp; Akauntan sahaja) = diluluskan & dikunci → Akauntan rekod bayaran">${L.map((l, i) => `<div class="pts ${i < cur ? 'done' : i === cur ? 'now' : ''}"><i>${i < cur ? '✓' : i + 1}</i><span>${l}</span></div>`).join('<b></b>')}</div>`; })();
   if (S.payAll && allOK) return `<div class="ph"><div><h1>Gaji keseluruhan</h1><p>${periodLabel(P)} · buku ${periodRange(P)} · bayaran gaji ${payWinTx(P)}</p></div><div class="row" style="align-items:end">${salesBtn}${periodSel()}${btn}</div></div>${tabs2}
     ${S.salesOpen ? salesCard(P, oid, staff, k, min) : ''}${payAllCard(P, true)}`;
   return `<div class="ph"><div><h1>Gaji ${esc(nShort(outlet(oid).name))}</h1><p>${periodLabel(P)} · buku ${periodRange(P)} · bayaran gaji ${payWinTx(P)} · gaji ${pill(ps.st)}</p></div><div class="row" style="align-items:end">${salesBtn}${periodSel()}${btn}</div></div>${tabs2}
@@ -2360,8 +2363,8 @@ function payItemSheet(eid){
       return `<div class="rvbox" style="border-color:#e0b4b4;background:rgba(200,66,59,.04)"><b>🚪 ${esc(e0.status || 'Berhenti')}${e0.endDate ? ` · hari terakhir ${fmtDate(e0.endDate)}` : ''}</b>
         ${ni ? `<div class="note" style="margin:0">Notis diberi ${fmtDate(e0.noticeAt)} · ${ni.served} hari daripada ${ni.req} hari wajib${ni.short ? ` — <b style="color:var(--red)">kurang ${ni.short} hari</b> · penolakan notis ${ni.waive ? '<b>dikecualikan</b>' : `<b>${rm(ni.amt)}</b> (${ni.short} × ${rm(ni.daily)}) ${days(P).includes(e0.endDate) ? 'ditolak bulan ini' : 'akan ditolak dalam gaji akhir ' + fmtDate(e0.endDate)}`}` : ' — <span style="color:#2e7d32">notis cukup</span>'}</div>` : `<div class="note" style="margin:0">Tarikh notis belum direkod — tekan Resign / tamat kerja di Pekerja untuk isi tarikh notis.</div>`}
         ${np ? (a.noPay ? `<div class="row"><span class="warn" style="margin:0">🚫 Gaji bulan ini TIDAK dibayar${a.noPayWhy ? ' — ' + esc(a.noPayWhy) : ''}</span>${ed ? `<button type="button" class="btn sm" data-act="payNoPay" data-id="${e0.id}" data-v="0">↺ Bayar semula</button>` : ''}</div>` : ed ? `<button type="button" class="btn sm" data-act="payNoPay" data-id="${e0.id}" data-v="1" style="justify-self:start">🚫 Tidak bayar gaji pekerja ini</button>` : '') : ''}</div>`; })()}
-    ${ps.st !== 'draf' ? (() => { const v = payRvOf(P, oid, e.id), mr = myRvRole(), can2 = ['hantar','mgr'].includes(ps.st) && mr;
-      return `<div class="rvbox"><b>🔍 Semakan gaji</b><div class="rvrow">${RV_ROLES.map(([r, c, l]) => `<span class="rvp ${v[r] ? 'on' : ''}">${v[r] ? '✓' : '○'} ${l}${v[r] ? ` <small>${esc(v[r].by)} · ${dShort(v[r].at)}</small>` : ''}</span>`).join('')}</div>
+    ${ps.st !== 'draf' ? (() => { const v = payRvOf(P, oid, e.id), mr = myRvRole(oid), can2 = ['hantar','mgr'].includes(ps.st) && mr;
+      return `<div class="rvbox"><b>🔍 Semakan gaji</b><div class="rvrow">${rvRoles(oid).map(([r, c, l]) => `<span class="rvp ${v[r] ? 'on' : ''}">${v[r] ? '✓' : '○'} ${l}${v[r] ? ` <small>${esc(v[r].by)} · ${dShort(v[r].at)}</small>` : ''}</span>`).join('')}</div>
         ${can2 ? (v[mr] ? `<button type="button" class="btn sm" data-act="payRv" data-id="${e.id}" data-v="0">↺ Batal semakan saya</button>` : `<button type="button" class="btn pri" data-act="payRv" data-id="${e.id}" data-v="1">✓ Disemak (${RV_ROLES.find(x => x[0] === mr)[2]})</button>`) : ['lulus','bayar'].includes(ps.st) ? '<span class="note">🔒 Diluluskan & dikunci — sedia untuk pembayaran</span>' : '<span class="note">Hanya Pemilik, Area manager & Akauntan menyemak.</span>'}</div>`; })() : ''}
     <div class="paysum"><div><span>Kasar</span><b>${rm(p.earn)}</b></div><div><span>Potongan</span><b>−${rm(dedAll(p))}</b></div><div class="net"><span>Gaji bersih</span><b>${rm(p.net)}</b></div></div>
     <details class="sec"><summary>📄 Slip gaji penuh</summary><div class="slip" style="padding:12px;max-width:none">${payLines(p)}</div></details>
