@@ -384,6 +384,7 @@ dialog::backdrop{background:#0007;-webkit-backdrop-filter:blur(3px);backdrop-fil
 @keyframes shOut{to{opacity:0;transform:translateY(24px) scale(.97)}}
 @keyframes fIn{from{opacity:0}}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--sep);margin:-8px auto 4px}
+@media(max-width:640px){.grab{position:sticky;top:8px;z-index:6;touch-action:none}.grab::before{content:'';position:absolute;inset:-12px -60px -14px;touch-action:none}dialog h2{touch-action:pan-x}}
 @media(max-width:640px){dialog{margin:auto 0 0;width:100vw;max-width:100vw;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom)}
  @keyframes shIn{from{transform:translateY(100%)}to{transform:none}} @keyframes shOut{to{transform:translateY(100%)}}}
 /* Senarai gaya iOS */
@@ -1726,9 +1727,26 @@ function refreshEditor(el){ const dlg = el.closest('dialog'); if (!dlg?.dataset.
   const box = dlg.querySelector('#edBody'), vals = {}; box.querySelectorAll('input[name],select[name]').forEach(i => vals[i.name] = i.value);
   const self = dlg.dataset.self === '1', ro = self ? false : dlg.dataset.ro ? dlg.dataset.ro === '1' : kind === 'emp' ? !can('manage_staff') : !can('manage_users'), dro = self ? false : dlg.dataset.dro ? dlg.dataset.dro === '1' : ro, title = dlg.querySelector('h2')?.textContent || ''; const tmp = Object.assign(Object.create(null), obj, vals); tmp.docs = obj.docs;
   const [F2, D2] = self ? selfFD(obj) : [F, D]; box.innerHTML = editorHtml(kind, tmp, F2, D2, ro, esc(title), dro); }
+/* Gaya iPhone: tahan bahagian atas pop-up & leret ke bawah untuk tutup (sama seperti tekan Tutup / Batal) */
+function swipeClose(d){
+  let t0 = null;
+  d.addEventListener('touchstart', ev => {
+    t0 = null; if (ev.touches.length !== 1 || innerWidth > 640 || d.classList.contains('closing') || ev.target.closest('input,select,textarea,canvas')) return;
+    const p = ev.touches[0], y = p.clientY - d.getBoundingClientRect().top, hd = d.scrollTop < 4 && ev.target.closest('dialog') === d && ev.target.closest('.grab,h2') && y < 160; if (!hd && y > (d.scrollTop < 4 ? 56 : 36)) return;
+    t0 = {x: p.clientX, y: p.clientY, ly: p.clientY, lt: ev.timeStamp, v: 0, on: false}; }, {passive: true});
+  d.addEventListener('touchmove', ev => {
+    if (!t0) return; const p = ev.touches[0], dx = p.clientX - t0.x, dy = p.clientY - t0.y;
+    if (!t0.on) { if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; if (dy <= 0 || Math.abs(dx) > dy || !ev.cancelable) { t0 = null; return; } t0.on = true; d.style.animation = 'none'; d.style.transition = 'none'; }
+    ev.preventDefault(); const dt = ev.timeStamp - t0.lt; if (dt > 0) t0.v = (p.clientY - t0.ly) / dt; t0.ly = p.clientY; t0.lt = ev.timeStamp; d.style.transform = `translateY(${Math.max(0, dy)}px)`; }, {passive: false});
+  const end = ev => {
+    if (!t0?.on) { t0 = null; return; } const dy = t0.ly - t0.y, v = ev.timeStamp - t0.lt > 120 ? 0 : t0.v; t0 = null;
+    if (ev.type === 'touchend' && (dy > Math.min(140, d.offsetHeight * .3) || (v > .35 && dy > 24))) { d.style.animation = ''; const x = d.querySelector('[data-x]'); if (x) x.click(); if (!d.classList.contains('closing')) closeSheet(d); return; }
+    d.style.transition = 'transform .28s cubic-bezier(.2,.8,.2,1)'; d.style.transform = 'none'; };
+  d.addEventListener('touchend', end); d.addEventListener('touchcancel', end);
+}
 function dialog(html, onSubmit, saveLbl = 'Simpan'){
   const d = document.createElement('dialog'); d.innerHTML = `<form method="dialog"><div class="grab"></div>${html}${onSubmit?`<div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Batal</button><button class="btn pri">${saveLbl}</button></div>`:`<div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Tutup</button></div>`}</form>`;
-  document.body.append(d); d.showModal();
+  document.body.append(d); d.showModal(); swipeClose(d);
   d.querySelector('[data-x]').onclick = () => closeSheet(d);
   d.addEventListener('click', ev => { if (ev.target === d) closeSheet(d); });
   d.addEventListener('cancel', ev => { ev.preventDefault(); closeSheet(d); });
@@ -1739,7 +1757,7 @@ function dialog(html, onSubmit, saveLbl = 'Simpan'){
 function closeSheet(d){ if (!d || d.classList.contains('closing')) return; d.classList.add('closing'); const day = d.dataset.day; setTimeout(() => { d.close(); d.remove(); if (day) { const n = d.querySelector('#calNote'); if (n && !n.disabled) { const nb = ((S.notes ||= {})[S.outletSel] ||= {}); if (n.value.trim()) nb[day] = n.value.trim(); else delete nb[day]; save(); } const y = scrollY; render(); scrollTo(0, y); } }, 240); }
 function sheet(html){
   const d = document.createElement('dialog'); d.innerHTML = `<div style="padding:20px;display:grid;gap:12px"><div class="grab"></div>${html}</div>`;
-  document.body.append(d); d.showModal(); d.tabIndex = -1; d.focus(); d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('[data-x]')) closeSheet(d); }); d.addEventListener('cancel', ev => { ev.preventDefault(); closeSheet(d); }); return d;
+  document.body.append(d); d.showModal(); swipeClose(d); d.tabIndex = -1; d.focus(); d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('[data-x]')) closeSheet(d); }); d.addEventListener('cancel', ev => { ev.preventDefault(); closeSheet(d); }); return d;
 }
 function empDialog(e){
   const isNew = !e; e ||= {id:uid(), hist:[{outlet:S.outletSel, from:TODAY}], full:'', sys:'', pos:'SERVICE CREW', no:'', start:TODAY, bank:'', acc:'', foreign:false, nat:'Malaysia', basic:1700, allow:0, active:true};
