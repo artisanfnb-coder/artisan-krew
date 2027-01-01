@@ -668,6 +668,16 @@ function migRecalc(){
     const ds = days(P), dl = Object.entries(r.daily).filter(([x]) => ds.includes(x)); r.late = dl.reduce((t, [, x]) => t + (x.late || 0), 0); r.ot = dl.reduce((t, [, x]) => t + (x.ot || 0), 0); }));
   S.cfg = {...S.cfg, calcV: 3}; if (n) logAct(`kira semula ${n} rekod punch (rehat tetap, waktu mula 10:00)`); return true;
 }
+/* Pekerja asing: cuti umum kini = hari off. Tanda UPL lama pada hari cuti umum (dari peraturan lama, bukan permohonan cuti) dibuang — sekali sahaja, gaji belum lulus sahaja */
+function migFPH(){
+  if (!me() || LVL() < 3 || S.cfg?.fph1) return false; let n = 0;
+  Object.entries(S.att || {}).forEach(([P, recs]) => Object.entries(recs || {}).forEach(([eid, r]) => { const e = emp(eid); if (!e || !empIsF(e) || !r?.d) return;
+    if (['lulus','bayar'].includes(payStOf(P, payOutlet(P, e)).st)) return;
+    Object.keys(r.d).forEach(d => { if (!['UPL','PH'].includes(r.d[d]) || !hol(d, outletOn(e, d))) return;
+      if (r.d[d] === 'UPL' && (S.leaves || []).some(l => l.emp === eid && l.type === 'UPL' && l.status !== 'rejected' && l.from <= d && (l.to || l.from) >= d)) return;
+      delete r.d[d]; n++; }); }));
+  S.cfg = {...S.cfg, fph1: true}; if (n) logAct(`pekerja asing: ${n} hari cuti umum ditukar daripada UPL kepada off`); return true;
+}
 /* Rekod punch sentiasa selari dengan jawatan & peraturan semasa: jika jawatan pekerja ditukar (cth. staf → SV) selepas fail mesin diimport, lewat / jam kerja / OT dikira semula.
    Rekod yang diubah manual, menunggu kelulusan, atau dalam gaji yang sudah diluluskan / dibayar tidak disentuh. Dijalankan setiap kali dibuka (pejabat). */
 function migPunchSync(){
@@ -727,7 +737,7 @@ function migOffice(){
     logAct(`${e.sys}: ${RL(posRole(e))?.name || posRole(e)} dipindah ke Pejabat — roster & laporan sendiri`); });
   return ch;
 }
-function migrateStations(){ const a = migCfg(), b = migrateStations0(), d = migOffice(), c = [migRecalc(), migW9(), migPunchSync()].some(Boolean), f = migOutletInfo(), g = migBasic(), h = migStat(), i2 = migSvPkg(), i3 = migAsvPkg(), i4 = migAttPkg(), i5 = migHolSt(); return a || b || c || d || f || g || h || i2 || i3 || i4 || i5; }
+function migrateStations(){ const a = migCfg(), b = migrateStations0(), d = migOffice(), c = [migRecalc(), migW9(), migPunchSync(), migFPH()].some(Boolean), f = migOutletInfo(), g = migBasic(), h = migStat(), i2 = migSvPkg(), i3 = migAsvPkg(), i4 = migAttPkg(), i5 = migHolSt(); return a || b || c || d || f || g || h || i2 || i3 || i4 || i5; }
 function migrateStations0(){
   if (S.shifts && !S.shifts.some(x => /^(Pagi|Tengah|Malam|Penuh)/.test(x.name))) {
     const ren = {NS:['Nasi / pembantu dapur','Pembantu dapur'], HD:['Hidangan (makan di kedai)','Penyediaan makanan — makan di kedai'], BK:['Pembungkusan','Penyediaan makanan — bungkus']}; let ch = false;
@@ -846,7 +856,7 @@ const DOW = new Map(), dow = d => { let v = DOW.get(d); if (v === undefined) { v
 const addD = (d, n) => { const x = new Date(d + 'T00:00'); x.setDate(x.getDate() + n); return ymd(x); };
 /* Cuti umum: staf lokal → PH (jika hari off jatuh pada PH, off dianjak ke hari kerja seterusnya); staf asing → UPL (jika PH jatuh pada hari off, kekal off) */
 const rosterAtt = (e, d) => { const k = S.roster?.[d.slice(0,7)]?.[e.id]?.[d], free = k === undefined || k === '', w = offAt(e, d), isOff = x => w !== null && w !== undefined && dow(x) === w, oid = outletOn(e, d), ph = x => !!hol(x, outletOn(e, x));
-  if (empIsF(e)) { if (k === 'O' || (free && isOff(d))) return 'O'; if (k === 'PH' || (free && ph(d))) return 'UPL'; return ''; }
+  if (empIsF(e)) { if (k === 'O' || (free && isOff(d))) return 'O'; if (k === 'PH' || (free && ph(d))) return 'O'; return ''; }   // pekerja asing: cuti umum = hari off (tidak dibayar, tidak ditolak, elaun kehadiran kekal); hanya cuti yang dimohon = UPL
   if (ph(d) && (free || k === 'O' || k === 'PH')) return 'PH';
   if (k === 'O') return 'O'; if (k === 'PH') return 'PH'; if (!free) return '';
   if (isOff(d)) return 'O';
@@ -856,7 +866,7 @@ const isTrainer = e => posRole(e) === 'trainer';
 const locOf = (P, e, d) => recOf(P, e.id).loc?.[d] || recOf(P, e.id).daily?.[d]?.oid || outletOn(e, d);
 const atOut = (P, e, d, oid) => inSvc(e, d) && (isTrainer(e) ? locOf(P, e, d) === oid : outletOn(e, d) === oid);
 const staffAt = (P, oid) => { const a = staffIn(P, oid), ds = days(P); S.employees.filter(e => e.active && isTrainer(e) && !a.includes(e) && ds.some(d => atOut(P, e, d, oid))).forEach(e => a.push(e)); return a; };
-const attCode = (P, e, d) => { const r = recOf(P, e.id); if (r.d[d]) return r.d[d] === 'PH' && empIsF(e) ? 'UPL' : r.d[d]; if (isTrainer(e)) return trainerAtt(r, e, d); if (isArea(e)) { const ro = rosterAtt(e, d); if (S.roster?.[d.slice(0,7)]?.[e.id]?.[d]) return ro; const sr = e.selfRoster?.[d]; return sr ? (sr === 'W' ? '' : sr) : ro; } return rosterAtt(e, d); };
+const attCode = (P, e, d) => { const r = recOf(P, e.id); if (r.d[d]) return r.d[d] === 'PH' && empIsF(e) ? 'O' : r.d[d]; if (isTrainer(e)) return trainerAtt(r, e, d); if (isArea(e)) { const ro = rosterAtt(e, d); if (S.roster?.[d.slice(0,7)]?.[e.id]?.[d]) return ro; const sr = e.selfRoster?.[d]; return sr ? (sr === 'W' ? '' : sr) : ro; } return rosterAtt(e, d); };
 const isArea = e => posRole(e) === 'area';   // Area manager: jadual sendiri, tiada clock in / out, waktu bebas
 /* Trainer: tentukan sendiri hari kerja / cuti (e.selfRoster); jika tiada, rekod NgTeco jadi rujukan — ada punch = kerja, tiada punch = off */
 function trainerAtt(r, e, d){
