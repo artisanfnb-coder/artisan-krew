@@ -582,6 +582,7 @@ button.prl{cursor:pointer}button.prl:hover{background:var(--soft,#f5f5f7)}.prl .
 .dhol{display:grid;gap:6px;min-width:0}.dhl{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 .dchips{display:flex;gap:8px;flex-wrap:wrap}.dchip{display:grid;background:light-dark(#fdeeee,#3a1f1f);border-radius:12px;padding:6px 12px}.dchip b{font-size:14px;color:#b42318}.dchip small{font-size:12px;color:var(--mut)}
 .paysum{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin:10px 0}.paysum>div{background:var(--fill);border-radius:12px;padding:10px;display:grid;gap:2px;min-width:0}.paysum span{font-size:12.5px;color:var(--mut)}.paysum b{font-size:min(17px,4.1vw);white-space:nowrap}.paysum .net{background:#111;color:#fff}.paysum .net span{color:#bbb}.paysum .net b{color:#e6b84a;font-size:min(20px,5vw)}
+@media(max-width:560px){.paysum{grid-template-columns:1fr 1fr}.paysum .net{grid-column:1/-1}.paysum b{font-size:18px}.paysum .net b{font-size:22px}.prl{grid-template-columns:1fr 1fr 1fr!important;row-gap:4px!important}.prl>:first-child{grid-column:1/-1}.prl .num{text-align:left!important;white-space:nowrap;font-size:14px}.prl .num:nth-child(4){text-align:right!important}}
 .ph{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;margin:4px 0 12px}
 .ph>div:first-child{min-width:0}
 .ph h1{font-size:clamp(22px,3vw,30px);font-weight:800;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
