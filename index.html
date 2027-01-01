@@ -2200,7 +2200,7 @@ function calcPay(P, e){
   const s = summary(P, e), r = recOf(P, e.id), ds = days(P), end = ds.at(-1), R = rateAt(end), [y, m] = P.split('-').map(Number), dim = ds.length;
   const adj = ((S.pay[P] ||= {})[e.id] ||= {});
   const oid = payOutlet(P, e), k = kpiOf(P, oid);
-  const phAuto = ds.filter(d => hol(d) && inSvc(e, d) && d <= TODAY && outletOn(e, d) === oid && (r.d[d] || 'W') === 'W').map(d => { const x = r.daily[d]; return x && x.work != null ? Math.round((x.work + (x.ot || 0)) / 6) / 10 : 8; });
+  const phAuto = ds.filter(d => hol(d) && inSvc(e, d) && d <= TODAY && (r.d[d] || 'W') === 'W').map(d => { const x = r.daily[d]; return x && x.work != null ? Math.round((x.work + (x.ot || 0)) / 6) / 10 : 8; });
   const ph = adj.ph ?? phAuto, rest = adj.rest || [];
   const inP = ([d]) => ds.includes(d) && isWorkDay(P, e, d);
   const shortMin = Object.entries(r.daily).filter(inP).reduce((t, [, x]) => t + (x.short || 0), 0);
@@ -2227,7 +2227,7 @@ function calcPay(P, e){
   (adj.ded || []).forEach(x => { const a = +x.amt || 0; if (a) extraDed.push({label: `${DEDT[x.type] || 'Potongan'}${x.name && x.name !== DEDT[x.type] ? ': ' + x.name : ''}`, amt: a}); });
   (adj.one || []).forEach((x, n) => { const a = +x.amt || 0; if (!a) return; if (x.kind === 'ded') extraDed.push({label: x.name || 'Potongan', amt: a});
     else extra.push({k: 'o_' + n, label: x.name || 'Item', amt: a, f: x.kind === 'bonus' ? [0,1,0] : [0,1,1], grp: x.kind === 'allow' ? 'allow' : 'other'}); });
-  const dayRate = e.foreign ? (+e.dayRate || (e.basic || 0) / R.workDays) : 0,   /* pekerja asing: kerja ada gaji, tak kerja tiada gaji — gaji sehari = pokok ÷ 26 (26 hari kerja + 4 off), dibayar × hari bekerja sebenar */   /* gaji pokok bulanan termasuk hari off — dibahagi ikut hari sebulan; kadar harian hanya jika ditetapkan */ daysPaid = e.foreign ? ds.filter(d => inSvc(e, d) && outletOn(e, d) === oid && (attCode(P, e, d) || 'W') === 'W' && !hol(d)).length : 0;
+  const dayRate = e.foreign ? (+e.dayRate || (e.basic || 0) / R.workDays) : 0,   /* pekerja asing: kerja ada gaji, tak kerja tiada gaji — gaji sehari = pokok ÷ 26 (26 hari kerja + 4 off), dibayar × hari bekerja sebenar */   /* gaji pokok bulanan termasuk hari off — dibahagi ikut hari sebulan; kadar harian hanya jika ditetapkan */ daysPaid = e.foreign ? ds.filter(d => inSvc(e, d) && (attCode(P, e, d) || 'W') === 'W' && !hol(d)).length : 0;   /* semua cawangan dalam tempoh — slip gaji di cawangan terakhir meliputi hari kerja di cawangan sebelumnya (pindah cawangan) */
   /* Pekerja asing: gaji pokok = 26 hari bekerja (hari off tidak dibayar & tidak ditolak). Hanya hari tidak bekerja selain off (UPL, MC, EL, AL, PH, cuti khas…) ditolak = pokok ÷ 26 sehari */
   const fNo = 0;
   const x = payCalc({dayRate, dayFixed: !!+e.dayRate, daysPaid, fNo, basic: dayRate ? 0 : e.basic || 0, allow: 0, otExtra, extra, extraDed, travel: adj.travel || 0, incentive: adj.incentive || 0, bonus: adj.bonus || 0, attend, kpi: 0, adjust: adj.adjust || 0,
@@ -4550,7 +4550,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '7a4532ba9f3f';
+const AP_BUILD = 'b07b73eaa38c';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
