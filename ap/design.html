@@ -4175,6 +4175,18 @@ function edOk(d){
     if (!edCanOk(d)) return false; const nm = [String(fd.get('own') || '').trim(), String(fd.get('pos') || '').trim()];
     setTimeout(() => sg ? edSignOpen(d, 'own', src => edFinal(d, src, nm)) : edFinal(d), 260); }, sg ? 'Teruskan ke tandatangan' : 'Lulus & kunci');
 }
+/* Kontrak diluluskan → gaji pekerja ikut kontrak (bertarikh, mulai tempoh gaji semasa / tarikh mula kontrak jika kemudian) */
+const ED_PAYF = [['tel', /telefon/i, 'Elaun telefon', 'allow', 'fixed'], ['trv', /perjalanan/i, 'Elaun perjalanan', 'allow', 'fixed'], ['att', /kehadiran/i, 'Elaun kehadiran penuh', 'allow', 'att'], ['kpi', /kpi|prestasi/i, 'Elaun KPI outlet', 'inc', 'kpi'], ['ins', /jualan/i, 'Insentif jualan', 'inc', 'salesKpi']];
+function edPayApply(d, e){
+  if (!e || edTpl(d.tpl).kind !== 'kontrak') return false; const v = d.vals || {}, num = x => (x === undefined || x === null || x === '') ? null : +x;
+  const b = num(v.b1), T = edTpl(d.tpl), has = k => (T.off || []).includes(k) && num(v[k]) !== null;
+  if (b === null && !ED_PAYF.some(([k]) => has(k))) return false;
+  const st = v.start && v.start > TODAY ? v.start : TODAY, P = periodOf(st) || S.period; const raw = payBegin(e, P);
+  if (b) e.basic = b; const it = (e.items || []).map(x => ({...x}));
+  ED_PAYF.forEach(([k, re, nm, kind, type]) => { if (!has(k)) return; const val = num(v[k]); const i = it.findIndex(x => (type !== 'fixed' && x.type === type) || re.test(x.name || ''));
+    if (i >= 0) { if (val) it[i].value = val; else it.splice(i, 1); } else if (val) it.push({id: uid(), kind, name: nm, type, value: val}); });
+  e.items = it; payCommit(e, P, raw); logAct(`gaji ${e.sys} dikemas kini ikut kontrak (${periodLabel(P)}): pokok ${rm(e.basic)}`); return P;
+}
 async function edFinal(d, src, nm){
   if (!edCanOk(d)) return edToast('Dokumen ini sudah diproses');
   if (src) { edPutSig(d, 'own', src); d.vals.own = nm[0]; d.vals.ownPos = nm[1]; }
@@ -4183,6 +4195,7 @@ async function edFinal(d, src, nm){
   const e = emp(d.emp), ap = edTpl(d.tpl).apply;
   if (e && ap) { ap.forEach(k => { if (d.vals[k]) e[k] = d.vals[k]; }); delete e.bankPending; logAct(`maklumat ${e.sys} dikemas kini dari borang diluluskan`); }
   { const D = edDiff(d); if (D.length) { D.forEach(f => e[f] = d.vals[f]); logAct(`profil ${e.sys} dikemas kini dari kontrak diluluskan`); } }
+  if (e && edTpl(d.tpl).kind === 'kontrak') edPayApply(d, e);
   if (e && edTpl(d.tpl).kind === 'sah') { e.confirmAt = d.vals.cdt; if (e.status === 'Percubaan' || !e.status) e.status = 'Aktif'; logAct(`${e.sys} disahkan jawatan mulai ${fmtDate(d.vals.cdt)}`); }
   logAct(`lulus dokumen: ${d.title} — ${d.name}`); save(); edPaint(); edToast('Diluluskan & dikunci — pekerja dimaklumkan');
 }
