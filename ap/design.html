@@ -1436,7 +1436,7 @@ const EMP_F = [   // borang diringkaskan — fokus maklumat untuk penyaraan gaji
   ['Waris kecemasan', [['kin','Nama waris','text','y'],['kinPhone','Telefon waris','tel','y'],['kinRel','Hubungan','text','y'],['kinAddr','Alamat waris','text','n']]],
   ['Pekerjaan', [['pos','Jawatan','text','y'],['start','Tarikh mula kerja — kehadiran, roster & gaji dikira mulai tarikh ini','date','y'],['status','Status','select','y',['Percubaan','Aktif','Notis','Resign','Tamat']]]],
 ];
-const EMP_D = [['ic','Salinan IC','L',0],['passport','Salinan pasport','A',0],['typhoid','Suntikan typhoid','y',1],['food','Kursus pengendali makanan','y',0],['offer','Surat tawaran kerja','y',0],['confirm','Surat pengesahan jawatan (confirmation letter)','n',0]];
+const EMP_D = [['ic','Salinan IC','L',0],['passport','Salinan pasport','A',0],['typhoid','Suntikan typhoid','y',1],['food','Kursus pengendali makanan','y',0]];   // surat tawaran & pengesahan diganti kontrak kerja online (edocs)
 const OUT_F = [['Maklumat outlet', [['name','Nama outlet','text','y'],['code','Kod ringkas','text','y'],['maps','Pautan Google Maps (alamat, telefon & waktu operasi)','url','n'],['area','Negeri','text','n'],['opened','Tarikh kedai mula buka (kosong = belum buka)','date','n'],['hours','Waktu operasi','text','n'],['shift','Mula syif (kira lewat)','time','y']]]];
 const OUT_D = [];   // dokumen outlet (SSM, lesen, bomba…) tidak diperlukan buat masa ini
 const CO_F = [['Syarikat', [['name','Nama syarikat','text','y'],['ssm','No. SSM','text','y'],['epfEr','No. majikan KWSP','text','y'],['socsoEr','No. majikan PERKESO','text','y'],['lhdn','No. E (LHDN)','text','y'],['addr','Alamat berdaftar','text','y'],['phone','Telefon pejabat','tel','n'],['email','E-mel syarikat','email','n']]]];
@@ -1485,7 +1485,7 @@ function editorHtml(kind, obj, F, D, ro, title, dro = ro){
   return `<div class="edh"><div><h2 style="font-size:22px">${title}</h2><p class="note" style="margin:2px 0 0">${a.done}/${a.total} maklumat wajib lengkap${a.opt.length ? ` · ${a.opt.length} pilihan kosong` : ''}</p></div>${ring(a.pct, a.alert)}</div>
     ${a.alert !== 'ok' ? `<div class="aps">${auditPills(a)}</div>` : ''}
     ${F.filter(([, fs]) => fs.some(([, , , r]) => !(r === 'L' && obj.foreign) && !(r === 'A' && !obj.foreign))).map(([sec, fs]) => `<details class="sec" open><summary>${sec}</summary>${fs.filter(([, , , r]) => !(r === 'L' && obj.foreign) && !(r === 'A' && !obj.foreign)).map(f => fieldInput(kind, f, obj, ro)).join('')}</details>`).join('')}
-    ${D.length ? `<details class="sec" open><summary>Dokumen</summary>${D.filter(([, , r]) => !(r === 'L' && obj.foreign) && !(r === 'A' && !obj.foreign)).map(dd => docRow(kind, kind === 'co' ? 'co' : obj.id, dd, obj, dro)).join('')}</details>` : ''}`;
+    ${D.length ? `<details class="sec" open><summary>Dokumen</summary>${D.filter(([, , r]) => !(r === 'L' && obj.foreign) && !(r === 'A' && !obj.foreign)).map(dd => docRow(kind, kind === 'co' ? 'co' : obj.id, dd, obj, dro)).join('')}${kind === 'emp' ? edEmpDocs(obj.id) : ''}</details>` : ''}`;
 }
 function vDocs(){
   S.docTab ||= 'emp';
@@ -3952,6 +3952,7 @@ const edGet = id => edAll().find(d => d.id === id);
 const edTpl = k => ED_TPL[k] || (t => t && {n:t.n, d:'Dokumen tulisan sendiri', kind:'lain', lvl:3, off:[], text:t.text})((S.docTpl || []).find(x => x.id === k));
 const edOpen = d => ['staf','pulang'].includes(d.st);
 const edOwn = d => !!d && !!me()?.emp && d.emp === me().emp;
+const edEmpDocs = id => { const L = edSort(edAll().filter(d => d.emp === id && d.st !== 'batal' && edTpl(d.tpl)?.kind === 'kontrak')); return `<div class="fld" style="padding-top:10px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-weight:600">Kontrak kerja (online)</b>${L.some(d => d.st === 'lulus') ? '<small style="color:var(--ok,#2e8b57);font-weight:600">✓ Lulus</small>' : L.length ? '<small style="color:#c8423b;font-weight:600">Belum selesai</small>' : '<small class="note">Belum dihantar</small>'}</div>${L.length ? `<div class="ios-list" style="margin-top:8px">${L.map(d => edRow(d)).join('')}</div>` : '<p class="note" style="margin:4px 0 0">Pejabat akan hantar kontrak untuk diisi & ditandatangan dalam app.</p>'}</div>`; };
 const edMine = () => me()?.emp ? edAll().filter(d => d.emp === me().emp && d.st !== 'batal') : [];
 const edTodo = () => edMine().filter(edOpen);
 const edSees = d => edOwn(d) || (LVL() >= 3 && (LVL() >= 5 || !emp(d.emp) || empLvl(emp(d.emp)) < LVL()));   // peringkat pejabat; tidak nampak dokumen orang setaraf / lebih tinggi
