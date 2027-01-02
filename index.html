@@ -2112,6 +2112,14 @@ function kwsp(W, set, age, R){
   if (age >= 60) return {ee: 0, er: ceilRM(U * R.kwsp60er / 100)};
   return {ee: ceilRM(U * R.kwspLee / 100), er: ceilRM(U * (W > 5000 ? R.kwspLer2 : R.kwspLer) / 100)};
 }
+// Jadual caruman rasmi PERKESO (Akta 4 Jenis Pertama termasuk SKBBK / LINDUNG 24 Jam) & SIP (Akta 800), berkuat kuasa 1 Okt 2024, siling RM6,000.
+// Julat: ≤30, ≤50, ≤70, ≤100, ≤140, ≤200, ≤300, kemudian setiap RM100 hingga RM6,000. Nilai diambil terus daripada jadual (sama dengan kalkulator caruman PERKESO).
+const SOC_UP = [30,50,70,100,140,200,300].concat(Array.from({length:57}, (_, i) => 400 + i * 100));
+const SOC_ER = [0.4,0.7,1.1,1.5,2.1,2.95,4.35,6.15,7.85,9.65,11.35,13.15,14.85,16.65,18.35,20.15,21.85,23.65,25.35,27.15,28.85,30.65,32.35,34.15,35.85,37.65,39.35,41.15,42.85,44.65,46.35,48.15,49.85,51.65,53.35,55.15,56.85,58.65,60.35,62.15,63.85,65.65,67.35,69.15,70.85,72.65,74.35,76.15,77.85,79.65,81.35,83.15,84.85,86.65,88.35,90.15,91.85,93.65,95.35,97.15,98.85,100.65,102.35,104.15];
+const SOC_EE = [0.1,0.2,0.3,0.4,0.6,0.85,1.25,1.75,2.25,2.75,3.25,3.75,4.25,4.75,5.25,5.75,6.25,6.75,7.25,7.75,8.25,8.75,9.25,9.75,10.25,10.75,11.25,11.75,12.25,12.75,13.25,13.75,14.25,14.75,15.25,15.75,16.25,16.75,17.25,17.75,18.25,18.75,19.25,19.75,20.25,20.75,21.25,21.75,22.25,22.75,23.25,23.75,24.25,24.75,25.25,25.75,26.25,26.75,27.25,27.75,28.25,28.75,29.25,29.75];
+const SOC_LI = [0.2,0.3,0.5,0.65,0.9,1.25,1.85,2.65,3.35,4.15,4.85,5.65,6.35,7.15,7.85,8.65,9.35,10.15,10.85,11.65,12.35,13.15,13.85,14.65,15.35,16.15,16.85,17.65,18.35,19.15,19.85,20.65,21.35,22.15,22.85,23.65,24.35,25.15,25.85,26.65,27.35,28.15,28.85,29.65,30.35,31.15,31.85,32.65,33.35,34.15,34.85,35.65,36.35,37.15,37.85,38.65,39.35,40.15,40.85,41.65,42.35,43.15,43.85,44.65];
+const SIP_T = [0.05,0.1,0.15,0.2,0.25,0.35,0.5,0.7,0.9,1.1,1.3,1.5,1.7,1.9,2.1,2.3,2.5,2.7,2.9,3.1,3.3,3.5,3.7,3.9,4.1,4.3,4.5,4.7,4.9,5.1,5.3,5.5,5.7,5.9,6.1,6.3,6.5,6.7,6.9,7.1,7.3,7.5,7.7,7.9,8.1,8.3,8.5,8.7,8.9,9.1,9.3,9.5,9.7,9.9,10.1,10.3,10.5,10.7,10.9,11.1,11.3,11.5,11.7,11.9];
+const socRow = W => { if (W <= 0) return -1; const i = SOC_UP.findIndex(u => W <= u + 1e-9); return i < 0 ? SOC_UP.length - 1 : i; };
 // Jadual PERKESO / SIP / LINDUNG: julat RM100, dikira atas nilai tengah julat, siling RM6,000.
 function perkesoBase(W, R){
   if (W <= 0) return 0;
@@ -2119,11 +2127,11 @@ function perkesoBase(W, R){
   const band = Math.ceil(W / 100 - 1e-9) * 100; return band - 50;
 }
 function statutory(Wk, Wp, set, age, lindung, R){
-  const B = perkesoBase(Wp, R), li = B ? ceil5(B * (R.lindung ?? 0.75) / 100) : 0;   // LINDUNG 24 Jam (Akta 4, pindaan 2022): 0.75% pekerja, dibundar KE ATAS 5 sen ikut ASSIST PERKESO (cth. RM2,950 → 22.125 → 22.15), siling RM6,000 — pekerja tempatan sahaja
+  const B = perkesoBase(Wp, R), ri = socRow(Wp), li = ri >= 0 ? SOC_LI[ri] : 0;   // LINDUNG 24 Jam: ikut jadual rasmi PERKESO (pekerja tempatan sahaja)
   if (set === 'foreign') return {kwspEe:0, kwspEr:0, socsoEe:0, socsoEr:0, sipEe:0, sipEr:0, lindungEe:0, base:0};
   const k = kwsp(Wk, set, age, R);
-  const pe = B ? floor5(B * R.socsoEe / 100) : 0, pr = B ? floor5(B * R.socsoEr / 100) : 0;
-  const se = set === 'foreign' || !B ? 0 : floor5(B * R.sipEe / 100), sr = set === 'foreign' || !B ? 0 : floor5(B * R.sipEr / 100);
+  const pe = ri >= 0 ? SOC_EE[ri] : 0, pr = ri >= 0 ? SOC_ER[ri] : 0;   // PERKESO pekerja / majikan ikut jadual rasmi (cth. RM3,101–3,200 → 15.75 / 55.15)
+  const se = ri >= 0 ? SIP_T[ri] : 0, sr = se;
   return {kwspEe:k.ee, kwspEr:k.er, socsoEe:pe, socsoEr:pr, sipEe:se, sipEr:sr, lindungEe:li, base:B};
 }
 // Item gaji: [kod, label, masuk kadar OT, kena KWSP, kena PERKESO/SIP]
@@ -2457,7 +2465,7 @@ function rateTests(){
   const L = payCalc({basic:1800, otH:10, upl:1, lateMin:30, dim:30, set:'local'}, R), F = payCalc({dayRate:65, daysPaid:20, otH:10, otFixed:7.6, upl:3, dim:30, set:'foreign'}, R);
   const g = (x, k) => (x.L.find(y => y.k === k) || {}).amt || 0, sp = o => payCalc(Object.assign({basic:1950, dim:30, set:'local'}, o), R);
   [['Lokal: kadar sejam (1800 ÷ 26 ÷ 7.5)', r2x(L.hourly), 9.23], ['Lokal: OT 10 jam × 1.5', g(L,'ot'), 138.46], ['Lokal: UPL 1 hari', L.uplAmt, 60], ['Lokal: lewat 30 minit (1800 ÷ 30 hari ÷ 7.5 jam)', L.lateAmt, 4],
-   ['SV 7.5 jam: kadar sejam (2500)', r2x(payCalc({basic:2500, hrs:7.5, dim:30, set:'local'}, R).hourly), 12.82], ['Asing: gaji harian 20 hari × RM65', g(F,'basic'), 1300], ['Asing: tiada potongan UPL', F.uplAmt, 0], ['Asing: OT 10 jam × RM7.60', g(F,'ot'), 76], ['Asing: KWSP', F.st.kwspEe, 0], ['Asing: PERKESO', F.st.socsoEe + F.st.socsoEr, 0], ['Asing: SIP', F.st.sipEe, 0], ['LINDUNG ikut ASSIST PERKESO (upah RM2,950 → 22.15)', sp({basic:2950}).st.lindungEe, 22.15], ['LINDUNG ikut ASSIST PERKESO (upah RM1,750 → 13.15)', sp({basic:1750}).st.lindungEe, 13.15], ['Asing: tiada LINDUNG 24 Jam', F.st.lindungEe, 0], ['Asing: bersih', F.net, 1376],
+   ['SV 7.5 jam: kadar sejam (2500)', r2x(payCalc({basic:2500, hrs:7.5, dim:30, set:'local'}, R).hourly), 12.82], ['Asing: gaji harian 20 hari × RM65', g(F,'basic'), 1300], ['Asing: tiada potongan UPL', F.uplAmt, 0], ['Asing: OT 10 jam × RM7.60', g(F,'ot'), 76], ['Asing: KWSP', F.st.kwspEe, 0], ['Asing: PERKESO', F.st.socsoEe + F.st.socsoEr, 0], ['Asing: SIP', F.st.sipEe, 0], ['PERKESO majikan ikut jadual (upah RM3,170.60 → 55.15)', sp({basic:3170.60}).st.socsoEr, 55.15], ['PERKESO pekerja (RM3,170.60 → 15.75)', sp({basic:3170.60}).st.socsoEe, 15.75], ['LINDUNG (RM3,170.60 → 23.65)', sp({basic:3170.60}).st.lindungEe, 23.65], ['PERKESO majikan (RM2,950 → 51.65)', sp({basic:2950}).st.socsoEr, 51.65], ['SIP (RM3,170.60 → 6.30)', sp({basic:3170.60}).st.sipEr, 6.30], ['PERKESO siling (RM8,000 → 104.15 / 29.75)', sp({basic:8000}).st.socsoEr + sp({basic:8000}).st.socsoEe, 133.90], ['LINDUNG ikut ASSIST PERKESO (upah RM2,950 → 22.15)', sp({basic:2950}).st.lindungEe, 22.15], ['LINDUNG ikut ASSIST PERKESO (upah RM1,750 → 13.15)', sp({basic:1750}).st.lindungEe, 13.15], ['Asing: tiada LINDUNG 24 Jam', F.st.lindungEe, 0], ['Asing: bersih', F.net, 1376],
    ['Lokal: KWSP pekerja 11% (1950)', sp({}).st.kwspEe, 216], ['Hari rehat 4 jam', g(sp({rest:[4]}),'rest'), 37.5], ['Hari rehat 8 jam', g(sp({rest:[8]}),'rest'), 75], ['Hari rehat 10 jam', g(sp({rest:[10]}),'rest'), 115],
    ['PH 8 jam', g(sp({ph:[8]}),'ph'), 150], ['PH 11 jam', g(sp({ph:[11]}),'ph'), 240], ['Kerja khas 4 jam (1950)', g(sp({xh:4}),'xh'), 40]]
    .forEach(([n, got, want]) => t.push({n, got, want, ok: Math.abs(got - want) < 0.005}));
@@ -4592,7 +4600,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '9201505ab4fd';
+const AP_BUILD = '00d426cb6cf9';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
