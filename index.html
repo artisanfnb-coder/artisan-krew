@@ -2108,7 +2108,9 @@ function kwsp(W, set, age, R){
   if (W <= 0) return {ee:0, er:0};
   if (set === 'foreign') return {ee: ceilRM(W * R.kwspFee / 100), er: ceilRM(W * R.kwspFer / 100)};
   if (W <= 10) return {ee:0, er:0};
-  const U = W <= 5000 ? Math.ceil(W / 20 - 1e-9) * 20 : Math.ceil(W / 100 - 1e-9) * 100;
+  // Jadual Ketiga KWSP (berkuat kuasa 1 Okt 2025): ≤ RM5,000 julat RM20, RM5,000.01–20,000 julat RM100 (dikira atas had atas julat);
+  // > RM20,000 dikira atas upah sebenar. Disahkan sama dengan SEMUA 400 baris Bahagian A & E jadual rasmi.
+  const U = W <= 5000 ? Math.ceil(W / 20 - 1e-9) * 20 : W <= 20000 ? Math.ceil(W / 100 - 1e-9) * 100 : W;
   if (age >= 60) return {ee: 0, er: ceilRM(U * R.kwsp60er / 100)};
   return {ee: ceilRM(U * R.kwspLee / 100), er: ceilRM(U * (W > 5000 ? R.kwspLer2 : R.kwspLer) / 100)};
 }
@@ -2465,7 +2467,7 @@ function rateTests(){
   const L = payCalc({basic:1800, otH:10, upl:1, lateMin:30, dim:30, set:'local'}, R), F = payCalc({dayRate:65, daysPaid:20, otH:10, otFixed:7.6, upl:3, dim:30, set:'foreign'}, R);
   const g = (x, k) => (x.L.find(y => y.k === k) || {}).amt || 0, sp = o => payCalc(Object.assign({basic:1950, dim:30, set:'local'}, o), R);
   [['Lokal: kadar sejam (1800 ÷ 26 ÷ 7.5)', r2x(L.hourly), 9.23], ['Lokal: OT 10 jam × 1.5', g(L,'ot'), 138.46], ['Lokal: UPL 1 hari', L.uplAmt, 60], ['Lokal: lewat 30 minit (1800 ÷ 30 hari ÷ 7.5 jam)', L.lateAmt, 4],
-   ['SV 7.5 jam: kadar sejam (2500)', r2x(payCalc({basic:2500, hrs:7.5, dim:30, set:'local'}, R).hourly), 12.82], ['Asing: gaji harian 20 hari × RM65', g(F,'basic'), 1300], ['Asing: tiada potongan UPL', F.uplAmt, 0], ['Asing: OT 10 jam × RM7.60', g(F,'ot'), 76], ['Asing: KWSP', F.st.kwspEe, 0], ['Asing: PERKESO', F.st.socsoEe + F.st.socsoEr, 0], ['Asing: SIP', F.st.sipEe, 0], ['PERKESO majikan ikut jadual (upah RM3,170.60 → 55.15)', sp({basic:3170.60}).st.socsoEr, 55.15], ['PERKESO pekerja (RM3,170.60 → 15.75)', sp({basic:3170.60}).st.socsoEe, 15.75], ['LINDUNG (RM3,170.60 → 23.65)', sp({basic:3170.60}).st.lindungEe, 23.65], ['PERKESO majikan (RM2,950 → 51.65)', sp({basic:2950}).st.socsoEr, 51.65], ['SIP (RM3,170.60 → 6.30)', sp({basic:3170.60}).st.sipEr, 6.30], ['PERKESO siling (RM8,000 → 104.15 / 29.75)', sp({basic:8000}).st.socsoEr + sp({basic:8000}).st.socsoEe, 133.90], ['LINDUNG ikut ASSIST PERKESO (upah RM2,950 → 22.15)', sp({basic:2950}).st.lindungEe, 22.15], ['LINDUNG ikut ASSIST PERKESO (upah RM1,750 → 13.15)', sp({basic:1750}).st.lindungEe, 13.15], ['Asing: tiada LINDUNG 24 Jam', F.st.lindungEe, 0], ['Asing: bersih', F.net, 1376],
+   ['SV 7.5 jam: kadar sejam (2500)', r2x(payCalc({basic:2500, hrs:7.5, dim:30, set:'local'}, R).hourly), 12.82], ['Asing: gaji harian 20 hari × RM65', g(F,'basic'), 1300], ['Asing: tiada potongan UPL', F.uplAmt, 0], ['Asing: OT 10 jam × RM7.60', g(F,'ot'), 76], ['Asing: KWSP', F.st.kwspEe, 0], ['Asing: PERKESO', F.st.socsoEe + F.st.socsoEr, 0], ['Asing: SIP', F.st.sipEe, 0], ['KWSP jadual A (RM3,170.60 → 350 / 414) · pekerja', sp({basic:3170.60}).st.kwspEe, 350], ['KWSP jadual A (RM3,170.60 → 350 / 414) · majikan', sp({basic:3170.60}).st.kwspEr, 414], ['KWSP jadual A (RM2,135.73 → 236 / 279) · pekerja', sp({basic:2135.73}).st.kwspEe, 236], ['KWSP jadual A (RM2,135.73 → 236 / 279) · majikan', sp({basic:2135.73}).st.kwspEr, 279], ['KWSP jadual A (RM5,050 → 561 / 612) · pekerja', sp({basic:5050}).st.kwspEe, 561], ['KWSP jadual A (RM5,050 → 561 / 612) · majikan', sp({basic:5050}).st.kwspEr, 612], ['KWSP jadual A (RM15 → 3 / 3) · pekerja', sp({basic:15}).st.kwspEe, 3], ['KWSP jadual A (RM15 → 3 / 3) · majikan', sp({basic:15}).st.kwspEr, 3], ['PERKESO majikan ikut jadual (upah RM3,170.60 → 55.15)', sp({basic:3170.60}).st.socsoEr, 55.15], ['PERKESO pekerja (RM3,170.60 → 15.75)', sp({basic:3170.60}).st.socsoEe, 15.75], ['LINDUNG (RM3,170.60 → 23.65)', sp({basic:3170.60}).st.lindungEe, 23.65], ['PERKESO majikan (RM2,950 → 51.65)', sp({basic:2950}).st.socsoEr, 51.65], ['SIP (RM3,170.60 → 6.30)', sp({basic:3170.60}).st.sipEr, 6.30], ['PERKESO siling (RM8,000 → 104.15 / 29.75)', sp({basic:8000}).st.socsoEr + sp({basic:8000}).st.socsoEe, 133.90], ['LINDUNG ikut ASSIST PERKESO (upah RM2,950 → 22.15)', sp({basic:2950}).st.lindungEe, 22.15], ['LINDUNG ikut ASSIST PERKESO (upah RM1,750 → 13.15)', sp({basic:1750}).st.lindungEe, 13.15], ['Asing: tiada LINDUNG 24 Jam', F.st.lindungEe, 0], ['Asing: bersih', F.net, 1376],
    ['Lokal: KWSP pekerja 11% (1950)', sp({}).st.kwspEe, 216], ['Hari rehat 4 jam', g(sp({rest:[4]}),'rest'), 37.5], ['Hari rehat 8 jam', g(sp({rest:[8]}),'rest'), 75], ['Hari rehat 10 jam', g(sp({rest:[10]}),'rest'), 115],
    ['PH 8 jam', g(sp({ph:[8]}),'ph'), 150], ['PH 11 jam', g(sp({ph:[11]}),'ph'), 240], ['Kerja khas 4 jam (1950)', g(sp({xh:4}),'xh'), 40]]
    .forEach(([n, got, want]) => t.push({n, got, want, ok: Math.abs(got - want) < 0.005}));
@@ -2564,7 +2566,7 @@ function leaveRow(l, act){
       <div class="aptags">${l.report ? '<span class="ap a">Lapor hari ini</span>' : ''}${l.short ? '<span class="ap r">⚠ Notis kurang 7 hari</span>' : ''}${due}${ent ? `<span class="note">Baki ${l.type === 'EL' ? 'AL' : l.type}: <b>${ent.bal}</b>/${ent.cap} hari</span>` : ''}${l.type === 'EL' && l.status === 'approved' ? `<span class="note">${l.alDed || 0} hari tolak AL${n - (l.alDed || 0) ? `, ${n - (l.alDed || 0)} hari UPL` : ''}</span>` : ''}${l.status !== 'pending' ? pill(l.status) : ''}</div></div>
       ${img ? `<div class="apimgw"><button type="button" class="apimg" data-act="docView" data-k="${l.img}" aria-label="Lihat bukti ${l.type}"><img data-imgk="${l.img}" src="${imgSrc(l.img)}" alt="Bukti ${l.type}"></button><button type="button" class="btn sm" data-act="imgShare" data-k="${l.img}" data-n="${esc((l.type + '_' + (e.sys || '') + '_' + l.from).replace(/\s+/g, '_'))}">Kongsi</button></div>` : ''}</div>
     <div class="apsteps">${steps}</div></div></div></details>
-    ${act ? apBtns('leaveOk', 'leaveNo', l.id, (l.type === 'MC' && !img && h > 48 ? `<button class="btn" data-act="leaveEL" data-id="${l.id}">Jadikan EL</button>` : '') + (l.type === 'AL' ? `<button class="btn apupl" data-act="leaveUPL" data-id="${l.id}" title="Lulus tetapi sebagai cuti tanpa gaji">Lulus sebagai UPL</button>` : ''), l.type === 'AL' ? 'Lulus AL' : 'Lulus') : ''}${l.origType === 'AL' ? '<div class="note" style="margin-top:-4px">Asal dimohon sebagai AL</div>' : ''}</div>`;
+    ${act ? apBtns('leaveOk', 'leaveNo', l.id, (['UPL','EL'].some(x => x !== l.type) && l.type !== 'UPL' ? `<button class="btn" data-act="leaveConv" data-id="${l.id}" title="Dokumen tidak menepati kriteria — tukar jenis cuti">⇄ Tukar ke UPL / EL</button>` : '') + (l.type === 'AL' ? `<button class="btn apupl" data-act="leaveUPL" data-id="${l.id}" title="Lulus tetapi sebagai cuti tanpa gaji">Lulus sebagai UPL</button>` : ''), l.type === 'AL' ? 'Lulus AL' : 'Lulus') : ''}${l.origType ? `<div class="note" style="margin-top:-4px">Asal dimohon sebagai ${esc(l.origType)}</div>` : ''}</div>`;
 }
 function leaveForm(report){
   const e = myEmp(), ch = e ? leaveChain(e).map(s => STEPN[s]).join(' → ') : '';
@@ -2756,7 +2758,7 @@ document.addEventListener('click', ev => {
     if (a0 === 'piDel') { t.closest('[data-row]').remove(); return; }
     const box = document.getElementById(t.dataset.box || (a0 === 'piAdd' ? 'piList' : 'poList')); box.querySelector('[data-empty]')?.remove();
     box.insertAdjacentHTML('beforeend', a0 === 'piAdd' ? piRow({kind:'inc', type:'fixed'}, null, false, true) : poRow({kind:'inc'}, true)); box.lastElementChild.querySelector('input:not([type=hidden])').focus(); return; }
-  if (!(['payItem','repTab','todayList','todayOutlet','lapor','present','presentAll','leaveOk','leaveNo','leaveUPL','leaveEL','bankOk','bankNo','rChecks','rPub','rPubGo','actDel','copyStat','copyPay'].includes(a) || (a === 'bell' && app() !== 'staff'))) return;
+  if (!(['payItem','repTab','todayList','todayOutlet','lapor','present','presentAll','leaveOk','leaveNo','leaveUPL','leaveEL','leaveConv','leaveConvGo','bankOk','bankNo','rChecks','rPub','rPubGo','actDel','copyStat','copyPay'].includes(a) || (a === 'bell' && app() !== 'staff'))) return;
   ev.v2done = true;
   if (a === 'bell') { bellSheet(); return; }
   if (a === 'copyPay') { const P = S.period, oid = S.outletSel, L = [['PERSON ID','NAMA','KATEGORI','POKOK','ELAUN','OT','HARI REHAT','PH','INSENTIF & LAIN','UPL/TH/LEWAT/KURANG JAM','KASAR','KWSP PEKERJA','PERKESO','SIP','LINDUNG','PCB','POTONGAN LAIN','BERSIH','KWSP MAJIKAN','PERKESO MAJIKAN','SIP MAJIKAN','KOS MAJIKAN']];
@@ -2778,6 +2780,14 @@ document.addEventListener('click', ev => {
     else if ((l.steps.length) >= leaveChain(emp(l.emp)).length) approveLeave(l);
     logAct(`${okd?'lulus':'tolak'} ${l.type} ${emp(l.emp).sys} (peringkat ${STEPN[need]})`); save(); render();
     toast(!okd ? 'Ditolak' : l.status === 'approved' ? (l.type === 'EL' && l.alDed < spanDays(l).length ? `Diluluskan — ${l.alDed} hari tolak AL, selebihnya UPL` : 'Diluluskan — kehadiran dikemas kini') : `Lulus peringkat ${STEPN[need]} — menunggu ${STEPN[leaveNeed(l)]}`); return; }
+  if (a === 'leaveConv') { const l = S.leaves.find(x => x.id === id); if (!l) return; const T = ['UPL','EL'].filter(x => x !== l.type);
+    sheet(`<h2 style="font-size:22px">Tukar jenis cuti</h2><p class="note" style="margin:0">${esc(emp(l.emp)?.sys || '')} · ${esc(ATT_NAME[l.type] || l.type)} · ${spanDays(l).length} hari. Guna bila dokumen tidak menepati kriteria (cth. surat bukan sijil MC, sijil lewat / tiada).</p>
+      <label class="f">Sebab tukar<input id="lvCvWhy" placeholder="cth: bukan sijil MC doktor"></label>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${T.map(x => `<button class="btn ${x === 'UPL' ? 'apupl' : ''}" data-act="leaveConvGo" data-id="${l.id}" data-t="${x}">Tukar ke ${x} · ${esc(ATT_NAME[x] || x)}</button>`).join('')}<button class="btn" data-x>Batal</button></div>
+      <p class="note" style="margin:0">UPL = tanpa gaji (ditolak dari gaji). EL = kecemasan, tolak baki AL dahulu, selebihnya UPL. Selepas ditukar, tekan <b>Lulus</b> untuk meluluskan.</p>`); return; }
+  if (a === 'leaveConvGo') { const l = S.leaves.find(x => x.id === id); if (!l) return; const why = (document.getElementById('lvCvWhy')?.value || '').trim(), from = l.type;
+    l.origType ||= from; l.type = t.dataset.t; if (l.type === 'EL') l.toEL = true; l.reason = `${l.reason || ''} [${from} ditukar ke ${l.type} oleh ${me().name}${why ? ': ' + why : ''}]`.trim();
+    { const dg = t.closest('dialog'); if (dg) closeSheet(dg); } logAct(`${from} ${emp(l.emp).sys} ditukar ke ${l.type}${why ? ' (' + why + ')' : ''}`); save(); render(); toast(`Ditukar ke ${l.type} — tekan Lulus untuk meluluskan`); return; }
   if (a === 'leaveEL') { const l = S.leaves.find(x => x.id === id); l.type = 'EL'; l.toEL = true; l.reason += ' (MC tanpa sijil dalam 48 jam)'; logAct(`MC ${emp(l.emp).sys} ditukar jadi EL`); save(); render(); toast('Ditukar jadi EL — tolak baki AL bila diluluskan'); return; }
   if (a === 'bankOk' || a === 'bankNo') { const e = emp(id), b = e.bankPending; if (a === 'bankOk') { e.bank = b.bank; e.acc = b.acc; e.bankHolder = b.bankHolder; } delete e.bankPending; logAct(`${a==='bankOk'?'sahkan':'tolak'} tukar bank ${e.sys}`); save(); render(); toast(a === 'bankOk' ? 'Akaun bank dikemas kini' : 'Perubahan bank ditolak'); return; }
   if (a === 'rChecks') { sheet(`<h2 style="font-size:22px">Semakan roster</h2>${checksHtml(rosterChecks(S.rosterMonth, S.outletSel))}<button class="btn" data-x>Tutup</button>`); return; }
@@ -4600,7 +4610,7 @@ document.addEventListener('click', async ev => {
 }, true);
 
 /* ---------- Kemas kini automatik: semak versi baharu ---------- */
-const AP_BUILD = '00d426cb6cf9';
+const AP_BUILD = 'e4f6bb98d3ad';
 let apVerBusy = false, apVerAt = 0;
 async function apCheckVersion(force){
   if (apVerBusy || (!force && Date.now() - apVerAt < 60e3)) return; apVerBusy = true; apVerAt = Date.now();
